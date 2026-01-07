@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "FrontendMobile",
+    "slug": "FrontendMobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./img/BudgetF.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./img/calendar.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./img/BudgetF.png",
+        "backgroundColor": "#ffffff"
+      },
+      "edgeToEdgeEnabled": true,
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": ["expo-secure-store", "expo-font"]
+  }
+}
