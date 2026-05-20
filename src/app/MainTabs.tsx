@@ -9,11 +9,13 @@ import CategoryStack from "./CategoryStack";
 import ReportStack from "./ReportStack";
 import SettingsStack, { SettingsStackParamList } from "./SettingsStack";
 import ChatbotOverlay from "../components/chatbot/ChatbotOverlay";
+import GroupStack from "./GroupStack";
 import { useTheme } from "../theme/ThemeContext";
 
 export type MainTabParamList = {
   HomeTab: undefined;
   CategoryTab: undefined;
+  GroupTab: undefined;
   ReportTab: undefined;
   SettingsTab: NavigatorScreenParams<SettingsStackParamList> | undefined;
 };
@@ -109,7 +111,19 @@ export default function MainTabs() {
             ),
           }}
         />
-
+        <Tab.Screen
+          name="GroupTab"
+          component={GroupStack}
+          options={{
+            tabBarIcon: ({ focused }) => (
+              <TabIcon
+                focused={focused}
+                isDark={isDark}
+                name={focused ? "people" : "people-outline"}
+              />
+            ),
+          }}
+        />
         <Tab.Screen
           name="ReportTab"
           component={ReportStack}

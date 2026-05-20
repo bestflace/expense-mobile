@@ -60,15 +60,10 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    // cái này extra cũng không sao
-    shouldShowAlert: true,
-
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-
-    // 2 field mà TS đang đòi
     shouldShowBanner: true,
     shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
   }),
 });
 
@@ -134,7 +129,7 @@ export default function App() {
   }, []);
   const navTheme = useMemo(
     () => (scheme === "dark" ? DarkTheme : DefaultTheme),
-    [scheme]
+    [scheme],
   );
 
   if (!fontsLoaded || booting) return null;
