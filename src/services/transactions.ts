@@ -68,8 +68,13 @@ function normalizeTx(raw: any): Transaction {
     description: raw.description ?? raw.note ?? "",
     date: raw.date ?? raw.tx_date ?? raw.transaction_date,
     type: normalizeType(
-      raw.type ?? raw.tx_type ?? raw.transaction_type ?? raw.transactionType
-    ), // ✅ giữ type
+      raw.type ??
+        raw.tx_type ??
+        raw.transaction_type ??
+        raw.transactionType ??
+        raw.category_type ??
+        raw.categoryType,
+    ), // Backend /api/transactions trả category_type từ bảng categories
   };
 }
 
@@ -87,7 +92,7 @@ export async function createTransaction(payload: TxUpsertPayload) {
 
 export async function updateTransaction(
   id: string | number,
-  payload: TxUpsertPayload
+  payload: TxUpsertPayload,
 ) {
   const res = await api.put(`/api/transactions/${id}`, toApiPayload(payload));
   return unwrap(res);

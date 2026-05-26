@@ -3,7 +3,7 @@ import { api } from "./api";
 export type AppNotification = {
   id: number;
   userId: string;
-  type: "system" | "group" | "reminder" | string;
+  type: "system" | "group" | "reminder" | "transaction" | "budget" | string;
   title?: string | null;
   message: string;
   metadata?: any;

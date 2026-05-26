@@ -38,6 +38,61 @@ function formatTime(value?: string) {
   ).padStart(2, "0")}`;
 }
 
+function getNotificationIcon(item: AppNotification) {
+  const action = item.metadata?.action;
+
+  if (item.type === "budget" || action === "group_budget_alert") {
+    return "warning-outline";
+  }
+
+  if (
+    item.type === "transaction" ||
+    String(action || "").startsWith("group_transaction_")
+  ) {
+    return "swap-horizontal-outline";
+  }
+
+  if (item.type === "reminder" || action === "group_reminder") {
+    return "alarm-outline";
+  }
+
+  if (item.type === "group" || action === "group_invitation") {
+    return "people-outline";
+  }
+
+  return "notifications-outline";
+}
+
+function getNotificationSubtitle(item: AppNotification) {
+  const action = item.metadata?.action;
+  const metadata = item.metadata || {};
+
+  if (action === "group_budget_alert") {
+    const threshold = Number(metadata.threshold || 0);
+    const usage = Number(metadata.usagePercent || 0);
+
+    if (threshold === 101 || usage > 100) {
+      return `Ngân sách nhóm đã vượt giới hạn (${usage.toFixed(0)}%).`;
+    }
+
+    return `Ngân sách nhóm đã đạt ${usage.toFixed(0)}% ngưỡng cảnh báo.`;
+  }
+
+  if (action === "group_transaction_created") {
+    return item.message || "Có giao dịch nhóm mới.";
+  }
+
+  if (action === "group_transaction_updated") {
+    return item.message || "Một giao dịch nhóm vừa được cập nhật.";
+  }
+
+  if (action === "group_transaction_deleted") {
+    return item.message || "Một giao dịch nhóm vừa được xóa.";
+  }
+
+  return item.message;
+}
+
 export default function NotificationsScreen() {
   const nav = useNavigation<any>();
   const insets = useSafeAreaInsets();
@@ -72,14 +127,24 @@ export default function NotificationsScreen() {
       if (!item.isRead) await markNotificationAsRead(item.id);
 
       const action = item.metadata?.action;
+      const groupId = item.metadata?.groupId
+        ? Number(item.metadata.groupId)
+        : null;
 
       if (action === "group_invitation") {
         nav.navigate("GroupInvitations");
         return;
       }
 
-      if (action === "group_reminder" && item.metadata?.groupId) {
-        nav.navigate("GroupDetail", { groupId: Number(item.metadata.groupId) });
+      if (
+        groupId &&
+        (action === "group_reminder" ||
+          action === "group_budget_alert" ||
+          action === "group_transaction_created" ||
+          action === "group_transaction_updated" ||
+          action === "group_transaction_deleted")
+      ) {
+        nav.navigate("GroupDetail", { groupId });
         return;
       }
 
@@ -112,7 +177,7 @@ export default function NotificationsScreen() {
           <View style={{ flex: 1 }}>
             <Text style={[commonStyles.h1, { color: ui.text }]}>Thông báo</Text>
             <Text style={[commonStyles.h2, { color: ui.muted }]}>
-              Lời mời nhóm và nhắc nhở chung
+              Lời mời nhóm, giao dịch và cảnh báo ngân sách
             </Text>
           </View>
 
@@ -141,15 +206,16 @@ export default function NotificationsScreen() {
             ListEmptyComponent={
               <View style={styles.emptyWrap}>
                 <Ionicons
-                  name="notifications-outline"
-                  size={62}
-                  color={GREEN}
+                  name="notifications-off-outline"
+                  size={56}
+                  color={ui.muted}
                 />
                 <Text style={[styles.emptyTitle, { color: ui.text }]}>
                   Chưa có thông báo
                 </Text>
                 <Text style={[styles.emptyDesc, { color: ui.muted }]}>
-                  Lời mời vào nhóm và nhắc nhở sẽ hiển thị tại đây.
+                  Các lời mời nhóm, giao dịch nhóm và cảnh báo ngân sách sẽ xuất
+                  hiện tại đây.
                 </Text>
               </View>
             }
@@ -167,13 +233,7 @@ export default function NotificationsScreen() {
               >
                 <View style={[styles.iconBox, { backgroundColor: ui.input }]}>
                   <Ionicons
-                    name={
-                      item.type === "reminder"
-                        ? "alarm-outline"
-                        : item.type === "group"
-                          ? "people-outline"
-                          : "notifications-outline"
-                    }
+                    name={getNotificationIcon(item) as any}
                     size={22}
                     color={GREEN}
                   />
@@ -194,7 +254,7 @@ export default function NotificationsScreen() {
                     style={[styles.message, { color: ui.muted }]}
                     numberOfLines={2}
                   >
-                    {item.message}
+                    {getNotificationSubtitle(item)}
                   </Text>
 
                   <Text style={[styles.time, { color: ui.muted }]}>

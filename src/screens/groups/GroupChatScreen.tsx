@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   Animated,
   FlatList,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -48,6 +49,66 @@ import {
   GroupChatSocket,
 } from "../../services/groupChatSocket";
 
+const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL || "";
+
+function normalizeAvatarUri(uri?: string | null) {
+  if (!uri) return "";
+  if (uri.startsWith("http://") || uri.startsWith("https://")) return uri;
+  if (uri.startsWith("/")) return `${API_BASE_URL}${uri}`;
+  return `${API_BASE_URL}/${uri}`;
+}
+
+function getInitial(name?: string | null) {
+  const s = String(name || "").trim();
+  return s ? s[0].toUpperCase() : "?";
+}
+
+function AvatarBubble({
+  uri,
+  name,
+  size = 34,
+  ui,
+}: {
+  uri?: string | null;
+  name?: string | null;
+  size?: number;
+  ui: any;
+}) {
+  const avatarUri = normalizeAvatarUri(uri);
+  const [broken, setBroken] = useState(false);
+
+  return (
+    <View
+      style={[
+        styles.avatar,
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: ui.input,
+        },
+      ]}
+    >
+      {avatarUri && !broken ? (
+        <Image
+          source={{ uri: avatarUri }}
+          style={{
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+          }}
+          onError={(e) => {
+            console.log("Avatar load error:", avatarUri, e.nativeEvent);
+            setBroken(true);
+          }}
+        />
+      ) : (
+        <Text style={styles.avatarInitial}>{getInitial(name)}</Text>
+      )}
+    </View>
+  );
+}
+
 type Rt = RouteProp<GroupStackParamList, "GroupChat">;
 
 function getUserIdFromMe(user: any) {
@@ -61,6 +122,18 @@ function getUserIdFromMe(user: any) {
     null
   );
 }
+
+type TypingUser = {
+  userId: string;
+  userName?: string | null;
+  avatarUrl?: string | null;
+};
+
+type OnlineUser = {
+  userId: string;
+  userName?: string | null;
+  avatarUrl?: string | null;
+};
 
 export default function GroupChatScreen() {
   const nav = useNavigation<any>();
@@ -84,7 +157,9 @@ export default function GroupChatScreen() {
   const [loading, setLoading] = useState(true);
   const [connecting, setConnecting] = useState(true);
   const [sending, setSending] = useState(false);
-  const [typingUsers, setTypingUsers] = useState<string[]>([]);
+  const [typingUsers, setTypingUsers] = useState<TypingUser[]>([]);
+  const [onlineCount, setOnlineCount] = useState(0);
+  const [onlineUsers, setOnlineUsers] = useState<OnlineUser[]>([]);
 
   const loadMe = useCallback(async () => {
     try {
@@ -118,7 +193,7 @@ export default function GroupChatScreen() {
       const socket = await createGroupChatSocket();
       socketRef.current = socket;
 
-      socket.on("connect", () => {
+      const joinRoom = () => {
         setConnecting(false);
 
         socket.emit("group:join", { groupId }, (res) => {
@@ -129,7 +204,15 @@ export default function GroupChatScreen() {
             });
           }
         });
-      });
+      };
+
+      socket.on("connect", joinRoom);
+
+      // Socket.io có thể connect rất nhanh trước khi listener `connect` được đăng ký.
+      // Nếu đã connected rồi thì join room ngay để không bị lỡ event presence/typing.
+      if (socket.connected) {
+        joinRoom();
+      }
 
       socket.on("connect_error", (err) => {
         setConnecting(false);
@@ -140,7 +223,7 @@ export default function GroupChatScreen() {
       });
 
       socket.on("group:message:new", (message) => {
-        if (message.groupId !== groupId) return;
+        if (Number(message.groupId) !== Number(groupId)) return;
 
         setMessages((prev) => {
           const existed = prev.some((m) => m.id === message.id);
@@ -149,7 +232,7 @@ export default function GroupChatScreen() {
         });
 
         setTypingUsers((prev) =>
-          prev.filter((id) => String(id) !== String(message.senderId)),
+          prev.filter((u) => String(u.userId) !== String(message.senderId)),
         );
 
         setTimeout(() => {
@@ -158,23 +241,45 @@ export default function GroupChatScreen() {
       });
 
       socket.on("group:typing", (data) => {
-        if (data.groupId !== groupId) return;
+        if (Number(data.groupId) !== Number(groupId)) return;
 
         setTypingUsers((prev) => {
           const typingUserId = String(data.userId);
 
           if (myUserId && typingUserId === String(myUserId)) return prev;
-          if (prev.includes(typingUserId)) return prev;
+          if (prev.some((u) => String(u.userId) === typingUserId)) return prev;
 
-          return [...prev, typingUserId];
+          return [
+            ...prev,
+            {
+              userId: typingUserId,
+              userName: data.userName || "Thành viên",
+              avatarUrl: data.avatarUrl || null,
+            },
+          ];
         });
       });
 
       socket.on("group:stop_typing", (data) => {
-        if (data.groupId !== groupId) return;
+        if (Number(data.groupId) !== Number(groupId)) return;
 
         setTypingUsers((prev) =>
-          prev.filter((id) => String(id) !== String(data.userId)),
+          prev.filter((u) => String(u.userId) !== String(data.userId)),
+        );
+      });
+
+      socket.on("group:presence:update", (data) => {
+        if (Number(data.groupId) !== Number(groupId)) return;
+
+        setOnlineCount(Number(data.onlineCount || 0));
+        setOnlineUsers(
+          Array.isArray(data.onlineUsers)
+            ? data.onlineUsers.map((u) => ({
+                userId: String(u.userId),
+                userName: u.userName || null,
+                avatarUrl: u.avatarUrl || null,
+              }))
+            : [],
         );
       });
     } catch (e) {
@@ -199,6 +304,8 @@ export default function GroupChatScreen() {
 
         socketRef.current = null;
         setTypingUsers([]);
+        setOnlineCount(0);
+        setOnlineUsers([]);
       };
     }, [connectSocket, groupId, loadMe, loadMessages]),
   );
@@ -215,13 +322,19 @@ export default function GroupChatScreen() {
     const socket = socketRef.current;
     if (!socket || !socket.connected) return;
 
+    if (value.trim().length === 0) {
+      socket.emit("group:stop_typing", { groupId });
+      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+      return;
+    }
+
     socket.emit("group:typing", { groupId });
 
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
 
     typingTimerRef.current = setTimeout(() => {
       socket.emit("group:stop_typing", { groupId });
-    }, 900);
+    }, 1800);
   };
 
   const onSend = async () => {
@@ -304,9 +417,7 @@ export default function GroupChatScreen() {
 
     return (
       <View style={styles.otherMessageRow}>
-        <View style={[styles.avatar, { backgroundColor: ui.input }]}>
-          <Ionicons name="person-outline" size={17} color={GREEN} />
-        </View>
+        <AvatarBubble uri={item.senderAvatarUrl} name={senderName} ui={ui} />
 
         <View
           style={[
@@ -359,7 +470,11 @@ export default function GroupChatScreen() {
               ]}
             />
             <Text style={[styles.headerSub, { color: ui.muted }]}>
-              {connecting ? "Đang kết nối..." : "Realtime chat"}
+              {connecting
+                ? "Đang kết nối..."
+                : onlineCount > 0
+                  ? `${onlineCount} đang online`
+                  : "Realtime chat"}
             </Text>
           </View>
         </View>
@@ -389,9 +504,7 @@ export default function GroupChatScreen() {
             paddingBottom: 18,
             flexGrow: messages.length === 0 ? 1 : undefined,
           }}
-          ListFooterComponent={
-            showTyping ? <TypingIndicator ui={ui} shadow={shadow} /> : null
-          }
+          ListFooterComponent={null}
           ListEmptyComponent={
             <View style={styles.emptyWrap}>
               <View
@@ -419,6 +532,28 @@ export default function GroupChatScreen() {
             }
           }}
         />
+      )}
+
+      {showTyping && (
+        <View
+          style={[
+            styles.typingInlineBar,
+            { backgroundColor: ui.bg, borderTopColor: ui.border },
+          ]}
+        >
+          <AvatarBubble
+            uri={typingUsers[0]?.avatarUrl}
+            name={typingUsers[0]?.userName}
+            size={24}
+            ui={ui}
+          />
+          <TypingIndicator ui={ui} shadow={shadow} compact />
+          <Text style={[styles.typingInlineText, { color: ui.muted }]}>
+            {typingUsers.length === 1
+              ? `${typingUsers[0].userName || "Thành viên"} đang nhập`
+              : `${typingUsers.length} người đang nhập`}
+          </Text>
+        </View>
       )}
 
       <View
@@ -474,7 +609,15 @@ export default function GroupChatScreen() {
   );
 }
 
-function TypingIndicator({ ui, shadow }: { ui: any; shadow: any }) {
+function TypingIndicator({
+  ui,
+  shadow,
+  compact = false,
+}: {
+  ui: any;
+  shadow: any;
+  compact?: boolean;
+}) {
   const dot1 = useRef(new Animated.Value(0.25)).current;
   const dot2 = useRef(new Animated.Value(0.25)).current;
   const dot3 = useRef(new Animated.Value(0.25)).current;
@@ -513,14 +656,12 @@ function TypingIndicator({ ui, shadow }: { ui: any; shadow: any }) {
   }, [dot1, dot2, dot3]);
 
   return (
-    <View style={styles.typingRow}>
-      <View style={[styles.avatar, { backgroundColor: ui.input }]}>
-        <Ionicons name="person-outline" size={17} color={GREEN} />
-      </View>
+    <View style={compact ? styles.typingCompactRow : styles.typingRow}>
+      {!compact && <AvatarBubble name="Thành viên" ui={ui} />}
 
       <View
         style={[
-          styles.typingBubble,
+          compact ? styles.typingCompactBubble : styles.typingBubble,
           { backgroundColor: ui.card, borderColor: ui.border },
           shadow,
         ]}
@@ -648,6 +789,12 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
+  },
+  avatarInitial: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 13,
+    color: GREEN,
   },
   myBubble: {
     maxWidth: "82%",
@@ -726,6 +873,35 @@ const styles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 999,
+  },
+
+  typingInlineBar: {
+    borderTopWidth: 1,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  typingInlineText: {
+    fontFamily: "Faustina_500Medium",
+    fontSize: 12.5,
+  },
+  typingCompactRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  typingCompactBubble: {
+    height: 28,
+    minWidth: 48,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
   },
 
   inputBar: {

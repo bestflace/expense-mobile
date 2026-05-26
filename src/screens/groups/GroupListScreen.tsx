@@ -96,7 +96,11 @@ export default function GroupListScreen() {
                 shadow,
               ]}
             >
-              <Ionicons name="notifications-outline" size={19} color={GREEN} />
+              <Ionicons
+                name="notifications-outline"
+                size={19}
+                color={ui.iconColor || GREEN}
+              />
 
               {unreadCount > 0 && (
                 <View style={styles.badge}>
@@ -129,8 +133,17 @@ export default function GroupListScreen() {
             shadow,
           ]}
         >
-          <View style={[styles.circleIcon, { backgroundColor: ui.input }]}>
-            <Ionicons name="mail-unread-outline" size={21} color={GREEN} />
+          <View
+            style={[
+              styles.circleIcon,
+              { backgroundColor: ui.iconBg || ui.input },
+            ]}
+          >
+            <Ionicons
+              name="mail-unread-outline"
+              size={21}
+              color={ui.iconColor || GREEN}
+            />
           </View>
 
           <View style={{ flex: 1 }}>
@@ -147,7 +160,7 @@ export default function GroupListScreen() {
 
         {loading ? (
           <View style={styles.center}>
-            <ActivityIndicator color={GREEN} />
+            <ActivityIndicator color={ui.iconColor || GREEN} />
             <Text style={[styles.loadingText, { color: ui.muted }]}>
               Đang tải nhóm...
             </Text>
@@ -183,7 +196,7 @@ export default function GroupListScreen() {
                   <Ionicons
                     name="people-circle-outline"
                     size={58}
-                    color={GREEN}
+                    color={ui.iconColor || GREEN}
                   />
                 </View>
                 <Text style={[styles.emptyTitle, { color: ui.text }]}>
@@ -195,7 +208,11 @@ export default function GroupListScreen() {
                 </Text>
                 <Pressable
                   onPress={onCreate}
-                  style={[commonStyles.primaryBtn, styles.emptyBtn]}
+                  style={[
+                    commonStyles.primaryBtn,
+                    styles.emptyBtn,
+                    { backgroundColor: ui.accent || GREEN },
+                  ]}
                 >
                   <Text style={commonStyles.primaryBtnText}>
                     Tạo nhóm đầu tiên
@@ -219,9 +236,16 @@ export default function GroupListScreen() {
                 ]}
               >
                 <View
-                  style={[styles.circleIcon, { backgroundColor: ui.input }]}
+                  style={[
+                    styles.circleIcon,
+                    { backgroundColor: ui.iconBg || ui.input },
+                  ]}
                 >
-                  <Ionicons name="home-outline" size={21} color={GREEN} />
+                  <Ionicons
+                    name="home-outline"
+                    size={21}
+                    color={ui.iconColor || GREEN}
+                  />
                 </View>
 
                 <View style={{ flex: 1 }}>
@@ -297,7 +321,7 @@ const styles = StyleSheet.create({
     height: 38,
     borderRadius: 18,
     paddingHorizontal: 14,
-    backgroundColor: GREEN,
+    backgroundColor: "#0F766E",
     alignItems: "center",
     justifyContent: "center",
     flexDirection: "row",
@@ -305,7 +329,7 @@ const styles = StyleSheet.create({
   },
   addBtnText: {
     fontFamily: "Faustina_700Bold",
-    color: "#063B2B",
+    color: "#FFFFFF",
     fontSize: 13.5,
   },
   inviteCard: {

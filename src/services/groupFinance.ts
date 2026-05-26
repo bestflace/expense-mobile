@@ -328,6 +328,8 @@ export type GroupContributionPlanDetail = GroupContributionPlan & {
   assignments: GroupContributionAssignment[];
 };
 
+export type GroupContributionStatus = "completed" | "reversed";
+
 export type GroupContribution = {
   id: number;
   groupId: number;
@@ -342,6 +344,13 @@ export type GroupContribution = {
   note?: string | null;
   contributedAt?: string;
   createdAt?: string;
+  updatedAt?: string;
+  sourceWalletId?: number | null;
+  personalTransactionId?: number | null;
+  status?: GroupContributionStatus;
+  reversedAt?: string | null;
+  reversedBy?: string | null;
+  reverseReason?: string | null;
 };
 
 export type GroupContributionProgress = {
@@ -439,9 +448,24 @@ export async function recordContribution(
     userId: string;
     amount: number;
     note?: string;
+    contributedAt?: string;
+    sourceWalletId?: number | null;
+    sourceCategoryId?: number | null;
   },
 ) {
   const res = await api.post(`/api/groups/${groupId}/contributions`, payload);
+  return pickData<GroupContribution>(res);
+}
+
+export async function reverseContribution(
+  groupId: number,
+  contributionId: number,
+  payload?: { reason?: string },
+) {
+  const res = await api.post(
+    `/api/groups/${groupId}/contributions/${contributionId}/reverse`,
+    payload || {},
+  );
   return pickData<GroupContribution>(res);
 }
 

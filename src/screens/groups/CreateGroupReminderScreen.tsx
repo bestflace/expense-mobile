@@ -27,14 +27,60 @@ import {
 
 type Rt = RouteProp<GroupStackParamList, "CreateGroupReminder">;
 
-function defaultDateTime() {
+type Frequency = "daily" | "weekly" | "monthly";
+
+function getDefaultReminderDate() {
   const d = new Date();
   d.setHours(d.getHours() + 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-    d.getDate(),
-  ).padStart(2, "0")}T${String(d.getHours()).padStart(2, "0")}:${String(
-    d.getMinutes(),
-  ).padStart(2, "0")}:00+07:00`;
+  d.setSeconds(0, 0);
+  return d;
+}
+
+function cloneDate(date: Date) {
+  return new Date(date.getTime());
+}
+
+function pad2(value: number) {
+  return String(value).padStart(2, "0");
+}
+
+function formatDateLabel(date: Date) {
+  return `${pad2(date.getDate())}/${pad2(date.getMonth() + 1)}/${date.getFullYear()}`;
+}
+
+function formatTimeLabel(date: Date) {
+  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+}
+
+function toVietnamIso(date: Date) {
+  // Backend nhận TIMESTAMPTZ. App đang dùng timezone Asia/Ho_Chi_Minh nên gửi offset +07:00 rõ ràng.
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}T${pad2(
+    date.getHours(),
+  )}:${pad2(date.getMinutes())}:00+07:00`;
+}
+
+function setTime(date: Date, hour: number, minute = 0) {
+  const next = cloneDate(date);
+  next.setHours(hour, minute, 0, 0);
+  return next;
+}
+
+function addDays(date: Date, days: number) {
+  const next = cloneDate(date);
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
+function addMinutes(date: Date, minutes: number) {
+  const next = cloneDate(date);
+  next.setMinutes(next.getMinutes() + minutes);
+  next.setSeconds(0, 0);
+  return next;
+}
+
+function endOfThisMonthAtNine() {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth() + 1, 0, 9, 0, 0, 0);
 }
 
 export default function CreateGroupReminderScreen() {
@@ -51,12 +97,14 @@ export default function CreateGroupReminderScreen() {
 
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
-  const [remindAt, setRemindAt] = useState(defaultDateTime());
-  const [isRecurring, setIsRecurring] = useState(false);
-  const [frequency, setFrequency] = useState<"daily" | "weekly" | "monthly">(
-    "weekly",
+  const [reminderDate, setReminderDate] = useState<Date>(
+    getDefaultReminderDate,
   );
+  const [isRecurring, setIsRecurring] = useState(false);
+  const [frequency, setFrequency] = useState<Frequency>("weekly");
   const [saving, setSaving] = useState(false);
+
+  const remindAt = useMemo(() => toVietnamIso(reminderDate), [reminderDate]);
 
   const onSubmit = async () => {
     const cleanTitle = title.trim();
@@ -65,8 +113,11 @@ export default function CreateGroupReminderScreen() {
       return Alert.alert("Thiếu tiêu đề", "Vui lòng nhập tiêu đề nhắc nhở");
     }
 
-    if (!remindAt.trim()) {
-      return Alert.alert("Thiếu thời gian", "Vui lòng nhập thời gian nhắc nhở");
+    if (reminderDate.getTime() <= Date.now() - 30000) {
+      return Alert.alert(
+        "Thời gian không hợp lệ",
+        "Vui lòng chọn thời gian nhắc trong tương lai.",
+      );
     }
 
     try {
@@ -74,7 +125,7 @@ export default function CreateGroupReminderScreen() {
       await createGroupReminder(groupId, {
         title: cleanTitle,
         message: message.trim() || undefined,
-        remindAt: remindAt.trim(),
+        remindAt,
         channel: "in_app",
         isRecurring,
         frequency: isRecurring ? frequency : null,
@@ -109,7 +160,7 @@ export default function CreateGroupReminderScreen() {
 
         <Text style={[commonStyles.h1, { color: ui.text }]}>Tạo nhắc nhở</Text>
         <Text style={[commonStyles.h2, { color: ui.muted }]}>
-          Tạo lịch nhắc cho các thành viên trong nhóm.
+          Đến giờ nhắc, app sẽ tự tạo thông báo cho các thành viên trong nhóm.
         </Text>
 
         <View
@@ -156,20 +207,122 @@ export default function CreateGroupReminderScreen() {
           <Text style={[commonStyles.label, { color: ui.text }]}>
             Thời gian nhắc
           </Text>
-          <TextInput
-            value={remindAt}
-            onChangeText={setRemindAt}
-            placeholder="2026-05-25T09:00:00+07:00"
-            placeholderTextColor={ui.muted}
+
+          <View style={styles.quickGrid}>
+            <QuickTimeButton
+              label="Sau 1 giờ"
+              onPress={() => setReminderDate(getDefaultReminderDate())}
+              ui={ui}
+            />
+            <QuickTimeButton
+              label="Tối nay 20:00"
+              onPress={() => {
+                const todayEight = setTime(new Date(), 20, 0);
+                setReminderDate(
+                  todayEight.getTime() > Date.now()
+                    ? todayEight
+                    : setTime(addDays(new Date(), 1), 20, 0),
+                );
+              }}
+              ui={ui}
+            />
+            <QuickTimeButton
+              label="Sáng mai 09:00"
+              onPress={() =>
+                setReminderDate(setTime(addDays(new Date(), 1), 9, 0))
+              }
+              ui={ui}
+            />
+            <QuickTimeButton
+              label="Cuối tháng 09:00"
+              onPress={() => {
+                const endMonth = endOfThisMonthAtNine();
+                setReminderDate(
+                  endMonth.getTime() > Date.now()
+                    ? endMonth
+                    : setTime(addDays(endMonth, 1), 9, 0),
+                );
+              }}
+              ui={ui}
+            />
+          </View>
+
+          <View
             style={[
-              commonStyles.input,
-              {
-                backgroundColor: ui.input,
-                borderColor: ui.border,
-                color: ui.text,
-              },
+              styles.datetimeBox,
+              { backgroundColor: ui.input, borderColor: ui.border },
             ]}
-          />
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.datetimeLabel, { color: ui.muted }]}>
+                Ngày
+              </Text>
+              <Text style={[styles.datetimeValue, { color: ui.text }]}>
+                {formatDateLabel(reminderDate)}
+              </Text>
+            </View>
+            <View style={styles.stepperRow}>
+              <StepperButton
+                icon="remove"
+                onPress={() => setReminderDate((prev) => addDays(prev, -1))}
+                ui={ui}
+              />
+              <StepperButton
+                icon="add"
+                onPress={() => setReminderDate((prev) => addDays(prev, 1))}
+                ui={ui}
+              />
+            </View>
+          </View>
+
+          <View
+            style={[
+              styles.datetimeBox,
+              { backgroundColor: ui.input, borderColor: ui.border },
+            ]}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.datetimeLabel, { color: ui.muted }]}>
+                Giờ
+              </Text>
+              <Text style={[styles.datetimeValue, { color: ui.text }]}>
+                {formatTimeLabel(reminderDate)}
+              </Text>
+            </View>
+            <View style={styles.stepperRow}>
+              <StepperButton
+                icon="remove"
+                onPress={() => setReminderDate((prev) => addMinutes(prev, -15))}
+                ui={ui}
+              />
+              <StepperButton
+                icon="add"
+                onPress={() => setReminderDate((prev) => addMinutes(prev, 15))}
+                ui={ui}
+              />
+            </View>
+          </View>
+
+          <View style={styles.timePresetRow}>
+            {[8, 9, 12, 18, 20, 21].map((hour) => (
+              <Chip
+                key={hour}
+                label={`${pad2(hour)}:00`}
+                active={
+                  reminderDate.getHours() === hour &&
+                  reminderDate.getMinutes() === 0
+                }
+                onPress={() =>
+                  setReminderDate((prev) => setTime(prev, hour, 0))
+                }
+                ui={ui}
+              />
+            ))}
+          </View>
+
+          <Text style={[styles.previewText, { color: ui.muted }]}>
+            Gửi lên server: {remindAt}
+          </Text>
 
           <Text style={[commonStyles.label, { color: ui.text }]}>Lặp lại</Text>
           <View style={styles.chipWrap}>
@@ -212,6 +365,9 @@ export default function CreateGroupReminderScreen() {
                   ui={ui}
                 />
               </View>
+              <Text style={[styles.helperText, { color: ui.muted }]}>
+                Hệ thống sẽ tự gửi thông báo trong app theo lịch lặp đã chọn.
+              </Text>
             </>
           )}
 
@@ -256,8 +412,42 @@ function Chip({ label, active, onPress, ui }: any) {
   );
 }
 
+function QuickTimeButton({ label, onPress, ui }: any) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[
+        styles.quickBtn,
+        { backgroundColor: ui.input, borderColor: ui.border },
+      ]}
+    >
+      <Text style={[styles.quickBtnText, { color: ui.text }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function StepperButton({ icon, onPress, ui }: any) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[
+        styles.stepperBtn,
+        { backgroundColor: ui.card, borderColor: ui.border },
+      ]}
+    >
+      <Ionicons name={icon} size={16} color={ui.text} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   chipWrap: { marginTop: 8, flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  timePresetRow: {
+    marginTop: 8,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
   chip: {
     paddingHorizontal: 12,
     height: 36,
@@ -266,4 +456,66 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   chipText: { fontFamily: "Faustina_700Bold", fontSize: 12.5 },
+  quickGrid: {
+    marginTop: 8,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  quickBtn: {
+    width: "48%",
+    minHeight: 38,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10,
+  },
+  quickBtnText: {
+    textAlign: "center",
+    fontFamily: "Faustina_700Bold",
+    fontSize: 12.5,
+  },
+  datetimeBox: {
+    marginTop: 10,
+    minHeight: 58,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  datetimeLabel: {
+    fontFamily: "Faustina_500Medium",
+    fontSize: 12,
+  },
+  datetimeValue: {
+    marginTop: 2,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 17,
+  },
+  stepperRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  stepperBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  previewText: {
+    marginTop: 8,
+    fontFamily: "Faustina_400Regular",
+    fontSize: 11.5,
+  },
+  helperText: {
+    marginTop: 8,
+    fontFamily: "Faustina_400Regular",
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
 });

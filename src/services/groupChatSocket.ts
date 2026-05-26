@@ -3,10 +3,31 @@ import * as SecureStore from "expo-secure-store";
 import { TOKEN_KEY } from "./api";
 import type { GroupMessage } from "./groupChat";
 
+export type GroupTypingPayload = {
+  groupId: number;
+  userId: string;
+  userName?: string | null;
+  avatarUrl?: string | null;
+  isTyping?: boolean;
+};
+
+export type GroupPresenceUser = {
+  userId: string;
+  userName?: string | null;
+  avatarUrl?: string | null;
+};
+
+export type GroupPresencePayload = {
+  groupId: number;
+  onlineCount: number;
+  onlineUsers: GroupPresenceUser[];
+};
+
 type ServerToClientEvents = {
   "group:message:new": (message: GroupMessage) => void;
-  "group:typing": (data: { groupId: number; userId: string }) => void;
-  "group:stop_typing": (data: { groupId: number; userId: string }) => void;
+  "group:typing": (data: GroupTypingPayload) => void;
+  "group:stop_typing": (data: GroupTypingPayload) => void;
+  "group:presence:update": (data: GroupPresencePayload) => void;
 };
 
 type ClientToServerEvents = {

@@ -155,23 +155,23 @@ function ActionTile({
       tone === "indigo"
         ? "rgba(79,70,229,0.12)"
         : tone === "amber"
-        ? "rgba(217,119,6,0.14)"
-        : tone === "slate"
-        ? "rgba(15,23,42,0.08)"
-        : tone === "rose"
-        ? "rgba(244,63,94,0.14)"
-        : "rgba(52,211,153,0.16)";
+          ? "rgba(217,119,6,0.14)"
+          : tone === "slate"
+            ? "rgba(15,23,42,0.08)"
+            : tone === "rose"
+              ? "rgba(244,63,94,0.14)"
+              : "rgba(52,211,153,0.16)";
 
     toneFg =
       tone === "indigo"
         ? "#3730A3"
         : tone === "amber"
-        ? "#92400E"
-        : tone === "slate"
-        ? "#0F172A"
-        : tone === "rose"
-        ? "#BE123C"
-        : "#065F46";
+          ? "#92400E"
+          : tone === "slate"
+            ? "#0F172A"
+            : tone === "rose"
+              ? "#BE123C"
+              : "#065F46";
   }
 
   const chevronColor = danger
@@ -179,8 +179,8 @@ function ActionTile({
       ? "rgba(248,113,113,0.9)"
       : "rgba(185,28,28,0.6)"
     : isDark
-    ? "rgba(148,163,184,0.9)"
-    : "rgba(15,23,42,0.35)";
+      ? "rgba(148,163,184,0.9)"
+      : "rgba(15,23,42,0.35)";
 
   const textColor = isDark ? "#E5E7EB" : "#0F172A";
 
@@ -326,7 +326,7 @@ export default function SettingsScreen({ navigation }: Props) {
       divider: isDark ? "rgba(30,41,59,1)" : "rgba(226,232,240,0.9)",
       footer: isDark ? "#64748B" : "#475569",
     }),
-    [isDark]
+    [isDark],
   );
 
   const [langSheet, setLangSheet] = useState(false);
@@ -394,7 +394,7 @@ export default function SettingsScreen({ navigation }: Props) {
   useFocusEffect(
     useCallback(() => {
       load();
-    }, [load])
+    }, [load]),
   );
 
   const userName = useMemo(() => pickName(me), [me]);
@@ -431,12 +431,12 @@ export default function SettingsScreen({ navigation }: Props) {
         load();
       }
     },
-    [load, setMode]
+    [load, setMode],
   );
 
   const go = useCallback(
     (routeName: string) => navigation.navigate(routeName),
-    [navigation]
+    [navigation],
   );
 
   const doLogout = useCallback(async () => {
@@ -688,7 +688,7 @@ export default function SettingsScreen({ navigation }: Props) {
                 BudgetF v1.0.0
               </Text>
               <Text style={[styles.footerText2, { color: palette.muted }]}>
-                © 2025 BudgetF. Bảo lưu mọi quyền.
+                © 2026 BudgetF. Bảo lưu mọi quyền.
               </Text>
             </View>
           </Animated.View>

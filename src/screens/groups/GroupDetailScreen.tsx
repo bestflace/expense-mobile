@@ -98,7 +98,7 @@ export default function GroupDetailScreen() {
   if (loading) {
     return (
       <View style={[styles.center, { backgroundColor: ui.bg }]}>
-        <ActivityIndicator color={GREEN} />
+        <ActivityIndicator color={ui.iconColor || GREEN} />
       </View>
     );
   }
@@ -134,7 +134,11 @@ export default function GroupDetailScreen() {
                   shadow,
                 ]}
               >
-                <Ionicons name="create-outline" size={17} color={GREEN} />
+                <Ionicons
+                  name="create-outline"
+                  size={17}
+                  color={ui.iconColor || GREEN}
+                />
                 <Text style={[styles.memberBtnText, { color: ui.text }]}>
                   Sửa
                 </Text>
@@ -155,7 +159,11 @@ export default function GroupDetailScreen() {
                 shadow,
               ]}
             >
-              <Ionicons name="people-outline" size={17} color={GREEN} />
+              <Ionicons
+                name="people-outline"
+                size={17}
+                color={ui.iconColor || GREEN}
+              />
               <Text style={[styles.memberBtnText, { color: ui.text }]}>
                 {group.memberCount ?? 1}
               </Text>
@@ -170,8 +178,17 @@ export default function GroupDetailScreen() {
             shadow,
           ]}
         >
-          <View style={[styles.heroIcon, { backgroundColor: ui.input }]}>
-            <Ionicons name="home-outline" size={30} color={GREEN} />
+          <View
+            style={[
+              styles.heroIcon,
+              { backgroundColor: ui.iconBg || ui.input },
+            ]}
+          >
+            <Ionicons
+              name="home-outline"
+              size={30}
+              color={ui.iconColor || GREEN}
+            />
           </View>
 
           <View style={{ flex: 1 }}>
@@ -192,14 +209,21 @@ export default function GroupDetailScreen() {
               <View
                 style={[
                   styles.tag,
-                  { backgroundColor: "rgba(78,236,165,0.25)" },
+                  { backgroundColor: ui.accentSoft || "rgba(78,236,165,0.25)" },
                 ]}
               >
-                <Text style={styles.tagText}>
+                <Text
+                  style={[
+                    styles.tagText,
+                    { color: ui.accentText || "#047857" },
+                  ]}
+                >
                   {isOwner ? "Owner" : "Member"}
                 </Text>
               </View>
-              <View style={[styles.tag, { backgroundColor: ui.input }]}>
+              <View
+                style={[styles.tag, { backgroundColor: ui.iconBg || ui.input }]}
+              >
                 <Text style={[styles.tagText, { color: ui.muted }]}>
                   {group.memberCount ?? 1} thành viên
                 </Text>
@@ -386,8 +410,10 @@ function Feature({ icon, title, desc, ui, shadow, onPress }: any) {
         shadow,
       ]}
     >
-      <View style={[styles.featureIcon, { backgroundColor: ui.input }]}>
-        <Ionicons name={icon} size={21} color={GREEN} />
+      <View
+        style={[styles.featureIcon, { backgroundColor: ui.iconBg || ui.input }]}
+      >
+        <Ionicons name={icon} size={21} color={ui.iconColor || GREEN} />
       </View>
 
       <View style={{ flex: 1 }}>
@@ -441,7 +467,7 @@ const styles = StyleSheet.create({
   },
   tagRow: { flexDirection: "row", gap: 8, marginTop: 10 },
   tag: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
-  tagText: { fontFamily: "Faustina_700Bold", fontSize: 11, color: "#047857" },
+  tagText: { fontFamily: "Faustina_700Bold", fontSize: 11 },
   statsGrid: { flexDirection: "row", gap: 10 },
   statBox: {
     flex: 1,
