@@ -10,6 +10,11 @@ import {
   TextInput,
   View,
 } from "react-native";
+import {
+  IconPickerRow,
+  ColorPickerRow,
+} from "../../components/fintech/PickerRow";
+import IconBubble from "../../components/fintech/IconBubble";
 import { Ionicons } from "@expo/vector-icons";
 import {
   RouteProp,
@@ -26,6 +31,7 @@ import {
   commonStyles,
   getErrMsg,
   getGroupUi,
+  WALLET_ICON_OPTIONS,
   getShadow,
   GREEN,
 } from "./groupUi";
@@ -63,7 +69,8 @@ export default function GroupWalletsScreen() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [balance, setBalance] = useState("0");
-
+  const [icon, setIcon] = useState("wallet-outline");
+  const [color, setColor] = useState(GREEN);
   const totalBalance = wallets.reduce(
     (sum, w) => sum + Number(w.balance || 0),
     0,
@@ -90,6 +97,8 @@ export default function GroupWalletsScreen() {
     setName("");
     setDescription("");
     setBalance("0");
+    setIcon("wallet-outline");
+    setColor(GREEN);
   };
 
   const onCreate = async () => {
@@ -109,7 +118,8 @@ export default function GroupWalletsScreen() {
         description: description.trim() || undefined,
         balance: amount,
         type: "standard",
-        color: "#4EECA5",
+        icon,
+        color,
       });
       Toast.show({ type: "success", text1: "Đã tạo ví nhóm" });
       resetForm();
@@ -222,11 +232,11 @@ export default function GroupWalletsScreen() {
                   shadow,
                 ]}
               >
-                <View
-                  style={[styles.walletIcon, { backgroundColor: ui.input }]}
-                >
-                  <Ionicons name="wallet-outline" size={22} color={GREEN} />
-                </View>
+                <IconBubble
+                  icon={item.icon}
+                  color={item.color || GREEN}
+                  size={46}
+                />
 
                 <View style={{ flex: 1 }}>
                   <Text
@@ -345,7 +355,20 @@ export default function GroupWalletsScreen() {
                 },
               ]}
             />
+            <IconPickerRow
+              label="Icon ví"
+              value={icon}
+              options={WALLET_ICON_OPTIONS}
+              onChange={setIcon}
+              ui={ui}
+            />
 
+            <ColorPickerRow
+              label="Màu ví"
+              value={color}
+              onChange={setColor}
+              ui={ui}
+            />
             <View style={styles.modalBtns}>
               <Pressable
                 onPress={() => setModalOpen(false)}

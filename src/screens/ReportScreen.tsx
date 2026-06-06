@@ -232,7 +232,7 @@ function MonthlyCompareChartAnimated({
 
   const maxV = useMemo(
     () => Math.max(0, ...income, ...expense),
-    [income, expense]
+    [income, expense],
   );
 
   const niceMax = useMemo(() => {
@@ -256,14 +256,14 @@ function MonthlyCompareChartAnimated({
         income: income[i] || 0,
         expense: expense[i] || 0,
       })),
-    [income, expense]
+    [income, expense],
   );
 
   const incAnim = useRef(
-    Array.from({ length: 12 }, () => new Animated.Value(0))
+    Array.from({ length: 12 }, () => new Animated.Value(0)),
   ).current;
   const expAnim = useRef(
-    Array.from({ length: 12 }, () => new Animated.Value(0))
+    Array.from({ length: 12 }, () => new Animated.Value(0)),
   ).current;
 
   useEffect(() => {
@@ -277,14 +277,14 @@ function MonthlyCompareChartAnimated({
           toValue: incH,
           duration: 520,
           useNativeDriver: false,
-        })
+        }),
       );
       animations.push(
         Animated.timing(expAnim[i], {
           toValue: expH,
           duration: 520,
           useNativeDriver: false,
-        })
+        }),
       );
     });
 
@@ -488,10 +488,10 @@ export default function ReportScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [selectedMonth, setSelectedMonth] = useState<string>(
-    String(new Date().getMonth() + 1)
+    String(new Date().getMonth() + 1),
   );
   const [selectedYear, setSelectedYear] = useState<string>(
-    String(new Date().getFullYear())
+    String(new Date().getFullYear()),
   );
 
   const [sheet, setSheet] = useState<{
@@ -563,7 +563,7 @@ export default function ReportScreen() {
 
   const byId = useMemo(
     () => new Map(categories.map((c: any) => [String(c.id), c])),
-    [categories]
+    [categories],
   );
 
   const getGroupCategory = useCallback(
@@ -574,7 +574,7 @@ export default function ReportScreen() {
         return byId.get(String(leaf.parentCategoryId)) ?? leaf;
       return leaf;
     },
-    [byId]
+    [byId],
   );
 
   const availableYears: SelectOption[] = useMemo(() => {
@@ -627,14 +627,14 @@ export default function ReportScreen() {
       filteredTransactions
         .filter((t) => t.type === "income")
         .reduce((s, t) => s + Number(t.amount || 0), 0),
-    [filteredTransactions]
+    [filteredTransactions],
   );
   const filteredExpense = useMemo(
     () =>
       filteredTransactions
         .filter((t) => t.type === "expense")
         .reduce((s, t) => s + Number(t.amount || 0), 0),
-    [filteredTransactions]
+    [filteredTransactions],
   );
   const net = filteredIncome - filteredExpense;
 
@@ -811,7 +811,7 @@ export default function ReportScreen() {
     });
 
     return Array.from(agg.values()).sort(
-      (a, b) => b.expense - a.expense || b.net - a.net
+      (a, b) => b.expense - a.expense || b.net - a.net,
     );
   }, [wallets, filteredTransactions]);
 
@@ -819,7 +819,7 @@ export default function ReportScreen() {
     title: string,
     options: SelectOption[],
     current: string,
-    onPick: (v: string) => void
+    onPick: (v: string) => void,
   ) => setSheet({ visible: true, title, options, current, onPick });
 
   const selectedMonthLabel =
@@ -854,7 +854,7 @@ export default function ReportScreen() {
     });
     csv += `Chi tiêu,Tổng,${leafSummary.expense.reduce(
       (s, r) => s + r.count,
-      0
+      0,
     )},${leafSummary.totalE},100%\n\n`;
 
     leafSummary.income.forEach((r) => {
@@ -864,7 +864,7 @@ export default function ReportScreen() {
     });
     csv += `Thu nhập,Tổng,${leafSummary.income.reduce(
       (s, r) => s + r.count,
-      0
+      0,
     )},${leafSummary.totalI},100%\n\n`;
 
     csv += `So sánh thu chi theo tháng - Năm ${selectedYear}\n`;
@@ -1033,7 +1033,7 @@ export default function ReportScreen() {
                     "Chọn tháng",
                     monthOptions,
                     selectedMonth,
-                    setSelectedMonth
+                    setSelectedMonth,
                   )
                 }
                 active={selectedMonth !== "0"}
@@ -1046,7 +1046,7 @@ export default function ReportScreen() {
                     "Chọn năm",
                     availableYears,
                     selectedYear,
-                    setSelectedYear
+                    setSelectedYear,
                   )
                 }
                 active
@@ -1271,7 +1271,7 @@ export default function ReportScreen() {
                         value: x.value,
                         color: x.color,
                         text: `${Math.round(
-                          (x.value / Math.max(1, pieModel.totalE)) * 100
+                          (x.value / Math.max(1, pieModel.totalE)) * 100,
                         )}%`,
                       }))}
                       donut
@@ -1353,7 +1353,7 @@ export default function ReportScreen() {
                         value: x.value,
                         color: x.color,
                         text: `${Math.round(
-                          (x.value / Math.max(1, pieModel.totalI)) * 100
+                          (x.value / Math.max(1, pieModel.totalI)) * 100,
                         )}%`,
                       }))}
                       donut

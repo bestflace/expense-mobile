@@ -9,7 +9,6 @@ import {
   Text,
   TextInput,
   View,
-  Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -28,6 +27,7 @@ import {
   GroupMember,
   removeGroupMember,
   transferGroupOwner,
+  updateMyGroupNickname,
 } from "../../services/groups";
 import type { GroupStackParamList } from "../../app/GroupStack";
 import {
@@ -37,8 +37,13 @@ import {
   getShadow,
   GREEN,
 } from "./groupUi";
+import FinAvatar from "../../components/fintech/FinAvatar";
 
 type Rt = RouteProp<GroupStackParamList, "GroupMembers">;
+
+function displayName(m: GroupMember) {
+  return m.nickname || m.userName || m.fullName || m.email || "Thành viên";
+}
 
 export default function GroupMembersScreen() {
   const nav = useNavigation<any>();
@@ -54,8 +59,11 @@ export default function GroupMembersScreen() {
 
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [loading, setLoading] = useState(true);
+
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [nicknameOpen, setNicknameOpen] = useState(false);
   const [email, setEmail] = useState("");
+  const [nickname, setNickname] = useState("");
   const [sending, setSending] = useState(false);
 
   const load = useCallback(async () => {
@@ -93,33 +101,43 @@ export default function GroupMembersScreen() {
     }
   };
 
+  const onSaveNickname = async () => {
+    try {
+      setSending(true);
+      await updateMyGroupNickname(groupId, { nickname: nickname.trim() });
+      Toast.show({ type: "success", text1: "Đã cập nhật biệt danh" });
+      setNicknameOpen(false);
+      load();
+    } catch (e) {
+      Toast.show({ type: "error", text1: getErrMsg(e) });
+    } finally {
+      setSending(false);
+    }
+  };
+
   const onRemove = (m: GroupMember) => {
-    Alert.alert(
-      "Xóa thành viên",
-      `Xóa ${m.nickname || m.userName || m.email} khỏi nhóm?`,
-      [
-        { text: "Hủy", style: "cancel" },
-        {
-          text: "Xóa",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await removeGroupMember(groupId, m.userId);
-              Toast.show({ type: "success", text1: "Đã xóa thành viên" });
-              load();
-            } catch (e) {
-              Toast.show({ type: "error", text1: getErrMsg(e) });
-            }
-          },
+    Alert.alert("Xóa thành viên", `Xóa ${displayName(m)} khỏi nhóm?`, [
+      { text: "Hủy", style: "cancel" },
+      {
+        text: "Xóa",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await removeGroupMember(groupId, m.userId);
+            Toast.show({ type: "success", text1: "Đã xóa thành viên" });
+            load();
+          } catch (e) {
+            Toast.show({ type: "error", text1: getErrMsg(e) });
+          }
         },
-      ],
-    );
+      },
+    ]);
   };
 
   const onTransfer = (m: GroupMember) => {
     Alert.alert(
       "Chuyển quyền owner",
-      `Chuyển quyền owner cho ${m.nickname || m.userName || m.email}?`,
+      `Chuyển quyền owner cho ${displayName(m)}?`,
       [
         { text: "Hủy", style: "cancel" },
         {
@@ -160,6 +178,20 @@ export default function GroupMembersScreen() {
             </Text>
           </View>
 
+          <Pressable
+            onPress={() => {
+              setNickname("");
+              setNicknameOpen(true);
+            }}
+            style={[
+              styles.smallBtn,
+              { backgroundColor: ui.card, borderColor: ui.border },
+              shadow,
+            ]}
+          >
+            <Ionicons name="id-card-outline" size={18} color={GREEN} />
+          </Pressable>
+
           {isOwner && (
             <Pressable
               onPress={() => setInviteOpen(true)}
@@ -170,6 +202,21 @@ export default function GroupMembersScreen() {
           )}
         </View>
 
+        <View
+          style={[
+            styles.summaryCard,
+            { backgroundColor: ui.card, borderColor: ui.border },
+            shadow,
+          ]}
+        >
+          <Text style={[styles.summaryText, { color: ui.text }]}>
+            {members.length} thành viên đang tham gia
+          </Text>
+          <Text style={[styles.summarySub, { color: ui.muted }]}>
+            Owner có thể mời, xóa thành viên hoặc chuyển quyền quản trị nhóm.
+          </Text>
+        </View>
+
         {loading ? (
           <View style={styles.center}>
             <ActivityIndicator color={GREEN} />
@@ -177,7 +224,7 @@ export default function GroupMembersScreen() {
         ) : (
           <FlatList
             data={members}
-            keyExtractor={(item) => String(item.id)}
+            keyExtractor={(item) => String(item.id || item.userId)}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{
               paddingTop: 12,
@@ -191,22 +238,40 @@ export default function GroupMembersScreen() {
                   shadow,
                 ]}
               >
-                <View style={[styles.avatar, { backgroundColor: ui.input }]}>
-                  <Ionicons name="person-outline" size={20} color={GREEN} />
-                </View>
+                <FinAvatar
+                  uri={item.avatarUrl}
+                  name={displayName(item)}
+                  size={46}
+                  bg={ui.input}
+                  textColor={GREEN}
+                  borderColor={item.role === "owner" ? GREEN : ui.border}
+                />
 
                 <View style={{ flex: 1 }}>
-                  <Text
-                    style={[styles.name, { color: ui.text }]}
-                    numberOfLines={1}
-                  >
-                    {item.nickname || item.userName || "Thành viên"}
-                  </Text>
+                  <View style={styles.nameRow}>
+                    <Text
+                      style={[styles.name, { color: ui.text }]}
+                      numberOfLines={1}
+                    >
+                      {displayName(item)}
+                    </Text>
+                    {item.nickname ? (
+                      <View
+                        style={[
+                          styles.nickPill,
+                          { backgroundColor: "rgba(78,236,165,0.18)" },
+                        ]}
+                      >
+                        <Text style={styles.nickText}>nickname</Text>
+                      </View>
+                    ) : null}
+                  </View>
+
                   <Text
                     style={[styles.email, { color: ui.muted }]}
                     numberOfLines={1}
                   >
-                    {item.email}
+                    {item.email || item.fullName || item.userName}
                   </Text>
                 </View>
 
@@ -217,7 +282,7 @@ export default function GroupMembersScreen() {
                       {
                         backgroundColor:
                           item.role === "owner"
-                            ? "rgba(78,236,165,0.28)"
+                            ? "rgba(78,236,165,0.24)"
                             : ui.input,
                       },
                     ]}
@@ -225,7 +290,7 @@ export default function GroupMembersScreen() {
                     <Text
                       style={[
                         styles.roleText,
-                        { color: item.role === "owner" ? "#047857" : ui.muted },
+                        { color: item.role === "owner" ? GREEN : ui.muted },
                       ]}
                     >
                       {item.role}
@@ -332,6 +397,79 @@ export default function GroupMembersScreen() {
           </View>
         </View>
       </Modal>
+
+      <Modal
+        visible={nicknameOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setNicknameOpen(false)}
+      >
+        <View style={[styles.modalOverlay, { backgroundColor: ui.overlay }]}>
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: ui.card, borderColor: ui.border },
+            ]}
+          >
+            <Text style={[styles.modalTitle, { color: ui.text }]}>
+              Biệt danh trong nhóm
+            </Text>
+            <Text style={[styles.modalDesc, { color: ui.muted }]}>
+              Biệt danh sẽ được ưu tiên hiển thị trong nhóm và chat nhóm.
+            </Text>
+
+            <TextInput
+              value={nickname}
+              onChangeText={setNickname}
+              placeholder="Ví dụ: Chị Vi"
+              placeholderTextColor={ui.muted}
+              style={[
+                commonStyles.input,
+                {
+                  backgroundColor: ui.input,
+                  borderColor: ui.border,
+                  color: ui.text,
+                },
+              ]}
+            />
+
+            <View style={styles.modalBtns}>
+              <Pressable
+                onPress={() => setNicknameOpen(false)}
+                style={[
+                  commonStyles.secondaryBtn,
+                  { flex: 1, backgroundColor: ui.input },
+                ]}
+              >
+                <Text
+                  style={[commonStyles.secondaryBtnText, { color: ui.text }]}
+                >
+                  Hủy
+                </Text>
+              </Pressable>
+
+              <Pressable
+                disabled={sending}
+                onPress={onSaveNickname}
+                style={[
+                  commonStyles.primaryBtn,
+                  {
+                    flex: 1.3,
+                    backgroundColor: GREEN,
+                    opacity: sending ? 0.65 : 1,
+                  },
+                ]}
+              >
+                {sending ? (
+                  <ActivityIndicator color="#063B2B" />
+                ) : (
+                  <Text style={commonStyles.primaryBtnText}>Lưu biệt danh</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -341,7 +479,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 10,
   },
   addBtn: {
     width: 38,
@@ -350,38 +488,51 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  smallBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  summaryCard: {
+    marginTop: 14,
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 14,
+  },
+  summaryText: { fontFamily: "Faustina_700Bold", fontSize: 16 },
+  summarySub: {
+    marginTop: 4,
+    fontFamily: "Faustina_400Regular",
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   memberCard: {
     marginBottom: 10,
-    borderRadius: 18,
+    borderRadius: 22,
     borderWidth: 1,
-    padding: 12,
+    padding: 13,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
   },
-  avatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  name: { fontFamily: "Faustina_700Bold", fontSize: 14.5 },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  name: { flex: 1, fontFamily: "Faustina_700Bold", fontSize: 15 },
   email: { marginTop: 3, fontFamily: "Faustina_400Regular", fontSize: 12.5 },
+  nickPill: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 999 },
+  nickText: { fontFamily: "Faustina_700Bold", fontSize: 9.5, color: GREEN },
   rolePill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999 },
-  roleText: { fontFamily: "Faustina_700Bold", fontSize: 10.5 },
+  roleText: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 10.5,
+    textTransform: "capitalize",
+  },
   actionRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  modalOverlay: {
-    flex: 1,
-    justifyContent: "center",
-    padding: 22,
-  },
-  modalCard: {
-    borderRadius: 18,
-    padding: 16,
-    borderWidth: 1,
-  },
+  modalOverlay: { flex: 1, justifyContent: "center", padding: 22 },
+  modalCard: { borderRadius: 22, padding: 16, borderWidth: 1 },
   modalTitle: { fontFamily: "Faustina_700Bold", fontSize: 18 },
   modalDesc: {
     marginTop: 7,

@@ -30,7 +30,7 @@ export default function ChatbotFab({ bottomOffset, onPress }: Props) {
   const defaultY = Math.max(MARGIN, screenH - bottomOffset - FAB_SIZE - MARGIN);
 
   const translate = useRef(
-    new Animated.ValueXY({ x: defaultX, y: defaultY })
+    new Animated.ValueXY({ x: defaultX, y: defaultY }),
   ).current;
   const basePosRef = useRef({ x: defaultX, y: defaultY });
   const bottomOffsetRef = useRef(bottomOffset);
@@ -77,7 +77,7 @@ export default function ChatbotFab({ bottomOffset, onPress }: Props) {
         const nextX = clamp(
           base.x + gesture.dx,
           MARGIN,
-          screenW - FAB_SIZE - MARGIN
+          screenW - FAB_SIZE - MARGIN,
         );
         const nextY = clamp(base.y + gesture.dy, MARGIN, maxY);
 
@@ -116,7 +116,7 @@ export default function ChatbotFab({ bottomOffset, onPress }: Props) {
           bounciness: 12,
         }).start();
       },
-    })
+    }),
   ).current;
 
   const animatedStyle = {

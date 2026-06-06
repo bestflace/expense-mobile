@@ -19,6 +19,14 @@ export type GroupCategory = {
   updatedAt?: string;
 };
 
+export type GroupWalletType =
+  | "standard"
+  | "cash"
+  | "bank"
+  | "savings"
+  | "fund"
+  | "other";
+
 export type GroupWallet = {
   id: number;
   groupId: number;
@@ -26,7 +34,7 @@ export type GroupWallet = {
   description?: string | null;
   icon?: string | null;
   color?: string | null;
-  type: "standard" | "savings" | "other";
+  type: GroupWalletType;
   balance: number;
   isArchived: boolean;
   createdBy?: string;
@@ -43,6 +51,13 @@ export type GroupTransaction = {
   categoryName?: string;
   categoryType?: GroupCategoryType;
   amount: number;
+  walletIcon?: string | null;
+  walletColor?: string | null;
+  categoryIcon?: string | null;
+  categoryColor?: string | null;
+  createdByAvatarUrl?: string | null;
+  createdByNickname?: string | null;
+  createdByFullName?: string | null;
   description?: string | null;
   txDate: string;
   createdBy?: string;
@@ -112,7 +127,7 @@ export async function createGroupWallet(
   payload: {
     name: string;
     description?: string;
-    type?: "standard" | "savings" | "other";
+    type?: GroupWalletType;
     balance?: number;
     color?: string;
     icon?: string;
@@ -128,8 +143,7 @@ export async function updateGroupWallet(
   payload: Partial<{
     name: string;
     description: string;
-    type: "standard" | "savings" | "other";
-    balance: number;
+    type: GroupWalletType;
     color: string;
     icon: string;
   }>,
@@ -138,7 +152,8 @@ export async function updateGroupWallet(
     `/api/groups/${groupId}/wallets/${walletId}`,
     payload,
   );
-  return pickData<GroupWallet>(res);
+
+  return res.data?.data ?? res.data;
 }
 
 export async function archiveGroupWallet(groupId: number, walletId: number) {
@@ -301,6 +316,8 @@ export type GroupContributionPlan = {
   groupId: number;
   groupWalletId: number;
   walletName?: string;
+  walletIcon?: string | null;
+  walletColor?: string | null;
   title: string;
   description?: string | null;
   targetAmount?: number | null;
@@ -316,7 +333,10 @@ export type GroupContributionAssignment = {
   contributionPlanId: number;
   userId: string;
   userName?: string;
+  fullName?: string | null;
+  nickname?: string | null;
   email?: string;
+  avatarUrl?: string | null;
   expectedAmount: number;
   paidAmount: number;
   status: "unpaid" | "partial" | "paid";
@@ -334,23 +354,36 @@ export type GroupContribution = {
   id: number;
   groupId: number;
   groupWalletId: number;
+
+  walletName?: string | null;
+  walletIcon?: string | null;
+  walletColor?: string | null;
+
   contributionPlanId?: number | null;
   assignmentId?: number | null;
+
   userId: string;
   userName?: string;
+  userFullName?: string | null;
+  userNickname?: string | null;
+  userAvatarUrl?: string | null;
+
   recordedBy?: string;
   recordedByName?: string;
+  recordedByFullName?: string | null;
+  recordedByNickname?: string | null;
+  recordedByAvatarUrl?: string | null;
+
   amount: number;
   note?: string | null;
   contributedAt?: string;
-  createdAt?: string;
-  updatedAt?: string;
   sourceWalletId?: number | null;
   personalTransactionId?: number | null;
-  status?: GroupContributionStatus;
+  status?: "completed" | "reversed" | string;
   reversedAt?: string | null;
   reversedBy?: string | null;
   reverseReason?: string | null;
+  createdAt?: string;
 };
 
 export type GroupContributionProgress = {

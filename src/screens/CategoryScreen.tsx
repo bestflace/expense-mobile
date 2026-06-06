@@ -1,63 +1,57 @@
 // src/screens/CategoryScreen.tsx
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Animated,
-  Easing,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
-  Platform,
-  LayoutAnimation,
-  UIManager,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import Toast from "react-native-toast-message";
 
-import { ICON_BY_KEY, CATEGORY_ICONS } from "../constants/categoryPicker";
 import ConfirmDeleteModal from "../components/ConfirmDeleteModal";
+import { ICON_BY_KEY } from "../constants/categoryPicker";
 import {
   Category,
-  fetchAllCategories,
   deleteCategory,
+  fetchAllCategories,
 } from "../services/categories";
-import { fetchMe, Me } from "../services/profile";
-
-// ✅ dùng ThemeContext thay vì useColorScheme
 import { useTheme } from "../theme/ThemeContext";
 
-const GREEN = "#34D399";
-const INCOME_BG = "rgba(110,231,183,0.55)";
-const EXPENSE_BG = "rgba(252,165,165,0.55)";
+const GREEN = "#4EECA5";
+const RED = "#EF4444";
+const ORANGE = "#F97316";
 
-const safeText = (x: any) => String(x ?? "");
-const normalizeEmoji = (s: string) => s.replace(/\uFE0F/g, "");
-const isProbablyEmoji = (s: string) =>
-  /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(s);
+type Ui = ReturnType<typeof getPalette>;
 
-const resolveIconText = (raw?: string | null) => {
-  if (!raw) return null;
-
-  const mapped = ICON_BY_KEY[raw];
-  if (mapped) return normalizeEmoji(mapped);
-
-  const s = String(raw);
-  if (isProbablyEmoji(s)) return normalizeEmoji(s);
-
-  return null;
-};
+function getPalette(isDark: boolean) {
+  return isDark
+    ? {
+        bg: "#020617",
+        card: "rgba(15,23,42,0.96)",
+        input: "rgba(30,41,59,0.92)",
+        text: "rgba(248,250,252,0.98)",
+        muted: "rgba(148,163,184,0.86)",
+        border: "rgba(148,163,184,0.25)",
+        subtle: "rgba(148,163,184,0.55)",
+      }
+    : {
+        bg: "#F3F6F5",
+        card: "#FFFFFF",
+        input: "#EEF3F1",
+        text: "#0F172A",
+        muted: "rgba(15,23,42,0.58)",
+        border: "rgba(15,23,42,0.08)",
+        subtle: "rgba(15,23,42,0.36)",
+      };
+}
 
 const parentIdOf = (c: any) =>
   c?.parentCategoryId ??
@@ -65,801 +59,585 @@ const parentIdOf = (c: any) =>
   c?.parentId ??
   c?.parent_id ??
   null;
-
-const iconKeyOf = (c: any) => c?.icon ?? c?.iconKey ?? c?.icon_key ?? null;
-
-const colorOf = (c: any) =>
-  (c?.color ?? c?.colorHex ?? c?.color_hex ?? "").trim();
-
-const isParent = (c: any) => parentIdOf(c) == null;
-
-const iconTextByKey = (key?: string | null) =>
-  key ? CATEGORY_ICONS.find((x) => x.key === key)?.icon ?? null : null;
-
-const getErrMsg = (e: any) =>
-  e?.response?.data?.message ||
-  e?.response?.data?.error ||
-  e?.message ||
-  "Có lỗi xảy ra";
-
-const normalizeColor = (c?: string) => {
-  const x = (c || "").trim();
-  return x && x.startsWith("#") ? x : x ? `#${x}` : "";
+const colorOf = (c: any) => {
+  const raw = String(c?.color ?? c?.colorHex ?? c?.color_hex ?? "").trim();
+  if (!raw) return c?.type === "income" ? GREEN : ORANGE;
+  return raw.startsWith("#") ? raw : `#${raw}`;
 };
+const iconText = (raw?: string | null) => {
+  if (!raw) return "💸";
+  if ((ICON_BY_KEY as any)[raw])
+    return String((ICON_BY_KEY as any)[raw]).replace(/\uFE0F/g, "");
+  return /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(String(raw))
+    ? String(raw).replace(/\uFE0F/g, "")
+    : "💸";
+};
+const errMsg = (e: any) =>
+  e?.response?.data?.message || e?.message || "Có lỗi xảy ra";
 
 export default function CategoryScreen() {
-  const insets = useSafeAreaInsets();
   const nav = useNavigation<any>();
-
-  // ⭐ LẤY MODE TỪ THEME CONTEXT
+  const insets = useSafeAreaInsets();
   const { mode } = useTheme();
   const isDark = mode === "dark";
-
-  // Enable layout animation on Android
-  useEffect(() => {
-    if (
-      Platform.OS === "android" &&
-      UIManager.setLayoutAnimationEnabledExperimental
-    ) {
-      UIManager.setLayoutAnimationEnabledExperimental(true);
-    }
-  }, []);
-
-  // 🎨 Palette theo dark / light, giống style các màn khác
-  const ui = useMemo(() => {
-    const bg = isDark ? "#020617" : "#F5F6FA";
-    const card = isDark ? "rgba(15,23,42,0.98)" : "#FFFFFF";
-    const text = isDark ? "rgba(248,250,252,0.96)" : "#0F172A";
-    const muted = isDark ? "rgba(148,163,184,0.95)" : "#64748B";
-    const inputBg = isDark ? "rgba(15,23,42,0.9)" : "rgba(148,163,184,0.12)";
-    const line = isDark ? "rgba(30,41,59,0.9)" : "rgba(15,23,42,0.08)";
-    const subCard = isDark ? "rgba(15,23,42,0.9)" : "rgba(15,23,42,0.03)";
-    const stroke = isDark ? "rgba(51,65,85,1)" : "rgba(15,23,42,0.06)";
-    return { bg, card, text, muted, inputBg, line, subCard, stroke };
-  }, [isDark]);
-
-  const shadow = isDark ? {} : styles.shadow;
+  const ui = useMemo(() => getPalette(isDark), [isDark]);
+  const shadow = isDark ? styles.darkShadow : styles.shadow;
 
   const [loading, setLoading] = useState(true);
   const [all, setAll] = useState<Category[]>([]);
-  const [tab, setTab] = useState<"income" | "expense">("income");
+  const [tab, setTab] = useState<"income" | "expense">("expense");
   const [q, setQ] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-
-  // delete modal
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
-
-  // me
-  const [me, setMe] = useState<Me | null>(null);
-  useMemo(() => me?.user_name || "BestPlace", [me]); // giữ y như code cũ
-
-  // page animation
-  const fade = useRef(new Animated.Value(0)).current;
-  const rise = useRef(new Animated.Value(10)).current;
-  const pop = useRef(new Animated.Value(0)).current;
-
-  const animateIn = useCallback(() => {
-    fade.setValue(0);
-    rise.setValue(10);
-    pop.setValue(0);
-    Animated.parallel([
-      Animated.timing(fade, {
-        toValue: 1,
-        duration: 320,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(rise, {
-        toValue: 0,
-        duration: 320,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.spring(pop, {
-        toValue: 1,
-        damping: 14,
-        stiffness: 180,
-        mass: 0.9,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [fade, rise, pop]);
+  const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const [m, cats] = await Promise.all([fetchMe(), fetchAllCategories()]);
-      setMe(m);
-      setAll(Array.isArray(cats) ? cats : []);
+      const rows = await fetchAllCategories();
+      setAll(Array.isArray(rows) ? rows : []);
     } catch (e) {
-      Alert.alert("Lỗi", getErrMsg(e));
+      Toast.show({ type: "error", text1: errMsg(e) });
     } finally {
       setLoading(false);
-      animateIn();
     }
-  }, [animateIn]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
       load();
-    }, [load])
+    }, [load]),
   );
 
-  const counts = useMemo(() => {
-    const incomeParents = all.filter(
-      (c: any) => c.type === "income" && isParent(c)
-    ).length;
-    const expenseParents = all.filter(
-      (c: any) => c.type === "expense" && isParent(c)
-    ).length;
-    return { incomeParents, expenseParents };
-  }, [all]);
+  const data = useMemo(() => {
+    const keyword = q.trim().toLowerCase();
+    const filtered = all.filter((c: any) => {
+      const sameType = c.type === tab;
+      const match =
+        !keyword ||
+        String(c.name || "")
+          .toLowerCase()
+          .includes(keyword);
+      return sameType && match;
+    });
 
-  const grouped = useMemo(() => {
-    const qq = q.trim().toLowerCase();
-    const byType = all.filter((c) => c.type === tab);
+    const parents = filtered.filter((c: any) => parentIdOf(c) == null);
+    const childrenByParent = new Map<string, Category[]>();
 
-    const parents = byType.filter(isParent);
-    const children = byType.filter((c) => !isParent(c));
+    all
+      .filter((c: any) => c.type === tab && parentIdOf(c) != null)
+      .forEach((child: any) => {
+        const k = String(parentIdOf(child));
+        const arr = childrenByParent.get(k) || [];
+        arr.push(child);
+        childrenByParent.set(k, arr);
+      });
 
-    const childMap = new Map<string, Category[]>();
-    for (const ch of children) {
-      const pid = String(parentIdOf(ch));
-      const arr = childMap.get(pid) ?? [];
-      arr.push(ch);
-      childMap.set(pid, arr);
-    }
+    const incomeCount = all.filter((x: any) => x.type === "income").length;
+    const expenseCount = all.filter((x: any) => x.type === "expense").length;
 
-    parents.sort((a, b) =>
-      safeText(a.name).localeCompare(safeText(b.name), "vi")
-    );
-    for (const [k, arr] of childMap) {
-      arr.sort((a, b) =>
-        safeText(a.name).localeCompare(safeText(b.name), "vi")
-      );
-      childMap.set(k, arr);
-    }
-
-    if (!qq) {
-      return parents.map((p) => ({
-        parent: p,
-        children: childMap.get(String(p.id)) ?? [],
-      }));
-    }
-
-    const result: { parent: Category; children: Category[] }[] = [];
-    for (const p of parents) {
-      const kids = childMap.get(String(p.id)) ?? [];
-      const pMatch = safeText(p.name).toLowerCase().includes(qq);
-      const kidMatch = kids.filter((k) =>
-        safeText(k.name).toLowerCase().includes(qq)
-      );
-
-      if (pMatch) result.push({ parent: p, children: kids });
-      else if (kidMatch.length) result.push({ parent: p, children: kidMatch });
-    }
-
-    return result;
+    return { parents, childrenByParent, incomeCount, expenseCount };
   }, [all, tab, q]);
 
-  const toggleExpand = (id: any) => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    const key = String(id);
-    setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
-
-  const onPressAddParent = () => {
-    nav.navigate("AddCategory", { mode: "parent", type: tab });
-  };
-
-  const onPressAddChild = (parent: Category) => {
-    nav.navigate("AddSubCategory", {
-      parentId: parent.id,
-      parentName: parent.name,
-      type: parent.type,
-    });
-  };
-
-  const onPressEdit = (cat: Category) => {
-    nav.navigate("EditCategory", { cat });
-  };
-
-  const openDelete = (cat: Category) => {
-    setDeleteTarget(cat);
-    setDeleteOpen(true);
-  };
-
-  const doDelete = async () => {
+  const confirmDelete = async () => {
     if (!deleteTarget) return;
     try {
       setDeleting(true);
-      await deleteCategory(deleteTarget.id);
-      setDeleteOpen(false);
+      await deleteCategory((deleteTarget as any).id);
+      Toast.show({ type: "success", text1: "Đã xóa danh mục" });
       setDeleteTarget(null);
-
-      Toast.show({ type: "success", text1: "Xóa danh mục thành công" });
-      await load();
+      load();
     } catch (e) {
-      setDeleteOpen(false);
-      Alert.alert("Không thể xóa", getErrMsg(e));
+      Toast.show({ type: "error", text1: errMsg(e) });
     } finally {
       setDeleting(false);
     }
   };
 
-  const searchOpen = q.trim().length > 0;
-
   return (
     <View style={[styles.root, { backgroundColor: ui.bg }]}>
       <View style={{ height: insets.top, backgroundColor: ui.bg }} />
 
-      <View style={styles.page}>
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{
-            paddingTop: 10,
-            paddingBottom: insets.bottom + 24,
-          }}
-          showsVerticalScrollIndicator={false}
-        >
-          <Animated.View
-            style={{ opacity: fade, transform: [{ translateY: rise }] }}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 10,
+          paddingBottom: insets.bottom + 92,
+        }}
+      >
+        <View style={styles.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, { color: ui.text }]}>Danh mục</Text>
+            <Text style={[styles.subtitle, { color: ui.muted }]}>
+              Tổ chức thu chi theo nhóm rõ ràng hơn.
+            </Text>
+          </View>
+
+          <Pressable
+            onPress={() =>
+              nav.navigate("AddCategory", { mode: "parent", type: tab })
+            }
+            style={[styles.addBtn, { backgroundColor: GREEN }]}
           >
-            {/* Header */}
-            <View style={styles.headerRow}>
-              <View style={{ flex: 1, paddingRight: 12 }}>
-                <Text style={[styles.title, { color: ui.text }]}>
-                  Danh mục thu chi
-                </Text>
-                <Text style={[styles.subtitle, { color: ui.muted }]}>
-                  Quản lý danh mục và danh mục con
-                </Text>
-              </View>
+            <Ionicons name="add" size={22} color="#063B2B" />
+          </Pressable>
+        </View>
 
-              <Pressable
-                onPress={onPressAddParent}
-                android_ripple={{ color: "rgba(6,59,43,0.12)" }}
-                style={({ pressed }) => [
-                  styles.addBtn,
-                  { opacity: pressed && Platform.OS !== "android" ? 0.92 : 1 },
-                ]}
-              >
-                <Text style={styles.addBtnText}>Thêm danh mục</Text>
-              </Pressable>
-            </View>
+        <LinearGradient
+          colors={
+            tab === "income" ? ["#4EECA5", "#22C55E"] : ["#FDBA74", "#F97316"]
+          }
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.hero, shadow]}
+        >
+          <View>
+            <Text style={styles.heroLabel}>Tổng danh mục</Text>
+            <Text style={styles.heroValue}>
+              {tab === "income" ? data.incomeCount : data.expenseCount}
+            </Text>
+            <Text style={styles.heroDesc}>
+              {tab === "income" ? "Danh mục thu nhập" : "Danh mục chi tiêu"}
+            </Text>
+          </View>
+          <Ionicons
+            name={tab === "income" ? "trending-up-outline" : "cart-outline"}
+            size={46}
+            color="rgba(6,59,43,0.72)"
+          />
+        </LinearGradient>
 
-            {/* Search */}
-            <View
-              style={[styles.searchBox, { backgroundColor: ui.card }, shadow]}
-            >
-              <View
-                style={[
-                  styles.searchInner,
-                  { backgroundColor: ui.inputBg, borderColor: ui.stroke },
-                ]}
-              >
-                <Ionicons name="search" size={18} color={ui.muted} />
-                <TextInput
-                  value={q}
-                  onChangeText={setQ}
-                  placeholder="Tìm kiếm danh mục"
-                  placeholderTextColor={ui.muted}
-                  style={[styles.searchInput, { color: ui.text }]}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-                {!!q && (
-                  <Pressable onPress={() => setQ("")} hitSlop={10}>
-                    <Ionicons name="close-circle" size={18} color={ui.muted} />
+        <View
+          style={[
+            styles.tabBox,
+            { backgroundColor: ui.card, borderColor: ui.border },
+            shadow,
+          ]}
+        >
+          <TabButton
+            label="Chi tiêu"
+            count={data.expenseCount}
+            active={tab === "expense"}
+            color={ORANGE}
+            onPress={() => setTab("expense")}
+            ui={ui}
+          />
+          <TabButton
+            label="Thu nhập"
+            count={data.incomeCount}
+            active={tab === "income"}
+            color={GREEN}
+            onPress={() => setTab("income")}
+            ui={ui}
+          />
+        </View>
+
+        <View
+          style={[
+            styles.search,
+            { backgroundColor: ui.card, borderColor: ui.border },
+            shadow,
+          ]}
+        >
+          <Ionicons name="search-outline" size={17} color={ui.muted} />
+          <TextInput
+            value={q}
+            onChangeText={setQ}
+            placeholder="Tìm danh mục..."
+            placeholderTextColor={ui.muted}
+            style={[styles.searchInput, { color: ui.text }]}
+          />
+        </View>
+
+        <View style={styles.sectionRow}>
+          <Text style={[styles.sectionTitle, { color: ui.text }]}>
+            Danh sách
+          </Text>
+          <Pressable
+            onPress={() =>
+              nav.navigate("AddCategory", { mode: "parent", type: tab })
+            }
+          >
+            <Text style={[styles.link, { color: GREEN }]}>Thêm mới</Text>
+          </Pressable>
+        </View>
+
+        {loading ? (
+          <View style={styles.loading}>
+            <ActivityIndicator color={GREEN} />
+            <Text style={[styles.emptyText, { color: ui.muted }]}>
+              Đang tải danh mục...
+            </Text>
+          </View>
+        ) : data.parents.length === 0 ? (
+          <View
+            style={[
+              styles.empty,
+              { backgroundColor: ui.card, borderColor: ui.border },
+              shadow,
+            ]}
+          >
+            <Ionicons name="folder-open-outline" size={46} color={GREEN} />
+            <Text style={[styles.emptyTitle, { color: ui.text }]}>
+              Chưa có danh mục
+            </Text>
+            <Text style={[styles.emptyText, { color: ui.muted }]}>
+              Tạo danh mục để phân loại giao dịch tốt hơn.
+            </Text>
+          </View>
+        ) : (
+          <View style={{ gap: 11 }}>
+            {data.parents.map((cat: any) => {
+              const id = String(cat.id);
+              const children = data.childrenByParent.get(id) || [];
+              const open = expanded[id] ?? true;
+              const color = colorOf(cat);
+
+              return (
+                <View
+                  key={id}
+                  style={[
+                    styles.catCard,
+                    { backgroundColor: ui.card, borderColor: ui.border },
+                    shadow,
+                  ]}
+                >
+                  <Pressable
+                    onPress={() => setExpanded((p) => ({ ...p, [id]: !open }))}
+                    style={styles.catTop}
+                  >
+                    <View
+                      style={[
+                        styles.catIcon,
+                        { backgroundColor: `${color}18` },
+                      ]}
+                    >
+                      <Text style={styles.emoji}>{iconText(cat.icon)}</Text>
+                    </View>
+
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={[styles.catName, { color: ui.text }]}
+                        numberOfLines={1}
+                      >
+                        {cat.name}
+                      </Text>
+                      <Text style={[styles.catSub, { color: ui.muted }]}>
+                        {children.length} danh mục con
+                      </Text>
+                    </View>
+
+                    <Pressable
+                      onPress={() =>
+                        nav.navigate("AddSubCategory", {
+                          parentId: cat.id,
+                          parentName: cat.name,
+                          type: cat.type,
+                        })
+                      }
+                      style={[
+                        styles.iconBtn,
+                        { backgroundColor: `${GREEN}18` },
+                      ]}
+                    >
+                      <Ionicons name="add" size={17} color={GREEN} />
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => nav.navigate("EditCategory", { cat })}
+                      style={[styles.iconBtn, { backgroundColor: ui.input }]}
+                    >
+                      <Ionicons
+                        name="create-outline"
+                        size={17}
+                        color={ui.muted}
+                      />
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => setDeleteTarget(cat)}
+                      style={[
+                        styles.iconBtn,
+                        { backgroundColor: "rgba(239,68,68,0.12)" },
+                      ]}
+                    >
+                      <Ionicons name="trash-outline" size={17} color={RED} />
+                    </Pressable>
+
+                    <Ionicons
+                      name={open ? "chevron-up" : "chevron-down"}
+                      size={17}
+                      color={ui.muted}
+                    />
                   </Pressable>
-                )}
-              </View>
-            </View>
 
-            {/* Tabs */}
-            <Animated.View
-              style={{
-                transform: [
-                  {
-                    scale: pop.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [0.99, 1],
-                    }),
-                  },
-                ],
-              }}
-            >
-              <View
-                style={[styles.tabsCard, { backgroundColor: ui.card }, shadow]}
-              >
-                <Pressable
-                  onPress={() => setTab("income")}
-                  android_ripple={{ color: "rgba(15,23,42,0.06)" }}
-                  style={[
-                    styles.tabPill,
-                    {
-                      backgroundColor:
-                        tab === "income" ? INCOME_BG : ui.inputBg,
-                      borderColor:
-                        tab === "income" ? "rgba(16,185,129,0.35)" : ui.stroke,
-                    },
-                  ]}
-                >
-                  <Text style={styles.tabEmoji}>💰</Text>
-                  <Text style={[styles.tabText, { color: ui.text }]}>
-                    Thu nhập{" "}
-                    <Text style={[styles.tabCount, { color: ui.muted }]}>
-                      ({counts.incomeParents})
-                    </Text>
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  onPress={() => setTab("expense")}
-                  android_ripple={{ color: "rgba(15,23,42,0.06)" }}
-                  style={[
-                    styles.tabPill,
-                    {
-                      backgroundColor:
-                        tab === "expense" ? EXPENSE_BG : ui.inputBg,
-                      borderColor:
-                        tab === "expense" ? "rgba(239,68,68,0.28)" : ui.stroke,
-                    },
-                  ]}
-                >
-                  <Text style={styles.tabEmoji}>💸</Text>
-                  <Text style={[styles.tabText, { color: ui.text }]}>
-                    Chi tiêu{" "}
-                    <Text style={[styles.tabCount, { color: ui.muted }]}>
-                      ({counts.expenseParents})
-                    </Text>
-                  </Text>
-                </Pressable>
-              </View>
-            </Animated.View>
-
-            {/* List card */}
-            <View
-              style={[styles.listCard, { backgroundColor: ui.card }, shadow]}
-            >
-              {loading ? (
-                <View style={{ paddingVertical: 18 }}>
-                  <ActivityIndicator />
-                </View>
-              ) : grouped.length === 0 ? (
-                <Text style={[styles.empty, { color: ui.muted }]}>
-                  Chưa có danh mục nào
-                </Text>
-              ) : (
-                <View>
-                  {grouped.map(({ parent, children }) => {
-                    const pColor = normalizeColor(colorOf(parent)) || "#CBD5E1";
-                    const pIcon =
-                      resolveIconText(iconKeyOf(parent)) ??
-                      iconTextByKey(iconKeyOf(parent));
-
-                    const isOpen = searchOpen
-                      ? true
-                      : !!expanded[String(parent.id)];
-
-                    return (
-                      <View key={String(parent.id)} style={styles.groupBlock}>
-                        {/* Parent card */}
-                        <View
-                          style={[
-                            styles.parentCard,
-                            {
-                              backgroundColor: ui.subCard,
-                              borderColor: ui.stroke,
-                              borderTopColor: pColor,
-                              borderLeftColor: pColor,
-                            },
-                          ]}
-                        >
+                  {open && children.length > 0 && (
+                    <View
+                      style={[styles.childBox, { backgroundColor: ui.input }]}
+                    >
+                      {children.map((child: any) => {
+                        const cColor = colorOf(child);
+                        return (
                           <Pressable
-                            onPress={() => toggleExpand(parent.id)}
-                            hitSlop={8}
-                            style={({ pressed }) => [
-                              styles.expandBtn,
-                              pressed && { opacity: 0.8 },
-                              {
-                                backgroundColor: isDark
-                                  ? "rgba(15,23,42,0.7)"
-                                  : "rgba(15,23,42,0.05)",
-                              },
-                            ]}
+                            key={String(child.id)}
+                            onPress={() =>
+                              nav.navigate("EditCategory", { cat: child })
+                            }
+                            style={styles.childRow}
                           >
-                            <Ionicons
-                              name={isOpen ? "chevron-down" : "chevron-forward"}
-                              size={18}
-                              color={ui.muted}
-                            />
-                          </Pressable>
-
-                          <View
-                            style={[
-                              styles.iconCircle,
-                              {
-                                backgroundColor: pColor,
-                                borderColor: isDark
-                                  ? "rgba(15,23,42,0.8)"
-                                  : "rgba(255,255,255,0.55)",
-                              },
-                            ]}
-                          >
-                            {pIcon ? (
-                              <Text style={styles.iconEmoji}>{pIcon}</Text>
-                            ) : null}
-                          </View>
-
-                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <View
+                              style={[
+                                styles.childIcon,
+                                { backgroundColor: `${cColor}18` },
+                              ]}
+                            >
+                              <Text style={styles.childEmoji}>
+                                {iconText(child.icon)}
+                              </Text>
+                            </View>
                             <Text
-                              style={[styles.parentName, { color: ui.text }]}
+                              style={[styles.childName, { color: ui.text }]}
                               numberOfLines={1}
                             >
-                              {safeText(parent.name)}
+                              {child.name}
                             </Text>
-                            <Text
-                              style={[styles.parentSub, { color: ui.muted }]}
-                            >
-                              {children.length} danh mục con
-                            </Text>
-                          </View>
-
-                          <View style={styles.parentActions}>
                             <Pressable
-                              onPress={() => onPressAddChild(parent)}
-                              hitSlop={10}
-                              android_ripple={{
-                                color: "rgba(37,99,235,0.12)",
-                                borderless: true,
-                              }}
-                              style={styles.actionIconWrap}
-                            >
-                              <Ionicons name="add" size={20} color="#2563EB" />
-                            </Pressable>
-
-                            <Pressable
-                              onPress={() => onPressEdit(parent)}
-                              hitSlop={10}
-                              android_ripple={{
-                                color: "rgba(15,23,42,0.10)",
-                                borderless: true,
-                              }}
-                              style={styles.actionIconWrap}
-                            >
-                              <Ionicons
-                                name="create-outline"
-                                size={18}
-                                color={ui.muted}
-                              />
-                            </Pressable>
-
-                            <Pressable
-                              onPress={() => openDelete(parent)}
-                              hitSlop={10}
-                              android_ripple={{
-                                color: "rgba(239,68,68,0.12)",
-                                borderless: true,
-                              }}
-                              style={styles.actionIconWrap}
+                              onPress={() => setDeleteTarget(child)}
+                              style={styles.childDelete}
                             >
                               <Ionicons
                                 name="trash-outline"
-                                size={18}
-                                color="#EF4444"
+                                size={15}
+                                color={RED}
                               />
                             </Pressable>
-                          </View>
-                        </View>
-
-                        {/* Children */}
-                        {isOpen ? (
-                          <View
-                            style={[
-                              styles.childrenWrap,
-                              {
-                                borderColor: ui.stroke,
-                                backgroundColor: isDark
-                                  ? "rgba(15,23,42,0.85)"
-                                  : "rgba(255,255,255,0.02)",
-                              },
-                            ]}
-                          >
-                            {children.map((c) => {
-                              const cColor =
-                                normalizeColor(colorOf(c)) || pColor;
-                              const cIcon =
-                                resolveIconText(iconKeyOf(c)) ??
-                                iconTextByKey(iconKeyOf(c));
-                              return (
-                                <View
-                                  key={String(c.id)}
-                                  style={[
-                                    styles.childRow,
-                                    { borderTopColor: ui.line },
-                                  ]}
-                                >
-                                  <View style={styles.childIndent} />
-
-                                  <View
-                                    style={[
-                                      styles.iconCircleSmall,
-                                      {
-                                        backgroundColor: cColor,
-                                        borderColor: ui.stroke,
-                                      },
-                                    ]}
-                                  >
-                                    {cIcon ? (
-                                      <Text style={styles.iconEmojiSmall}>
-                                        {cIcon}
-                                      </Text>
-                                    ) : null}
-                                  </View>
-
-                                  <Text
-                                    style={[
-                                      styles.childName,
-                                      { color: ui.text },
-                                    ]}
-                                    numberOfLines={1}
-                                  >
-                                    {safeText(c.name)}
-                                  </Text>
-
-                                  <View style={styles.childActions}>
-                                    <Pressable
-                                      onPress={() => onPressEdit(c)}
-                                      hitSlop={10}
-                                      android_ripple={{
-                                        color: "rgba(15,23,42,0.10)",
-                                        borderless: true,
-                                      }}
-                                      style={styles.actionIconWrap}
-                                    >
-                                      <Ionicons
-                                        name="create-outline"
-                                        size={18}
-                                        color={ui.muted}
-                                      />
-                                    </Pressable>
-
-                                    <Pressable
-                                      onPress={() => openDelete(c)}
-                                      hitSlop={10}
-                                      android_ripple={{
-                                        color: "rgba(239,68,68,0.12)",
-                                        borderless: true,
-                                      }}
-                                      style={styles.actionIconWrap}
-                                    >
-                                      <Ionicons
-                                        name="trash-outline"
-                                        size={18}
-                                        color="#EF4444"
-                                      />
-                                    </Pressable>
-                                  </View>
-                                </View>
-                              );
-                            })}
-                          </View>
-                        ) : null}
-                      </View>
-                    );
-                  })}
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  )}
                 </View>
-              )}
-            </View>
-          </Animated.View>
-        </ScrollView>
-      </View>
+              );
+            })}
+          </View>
+        )}
+      </ScrollView>
 
       <ConfirmDeleteModal
-        visible={deleteOpen}
-        title="Xóa danh mục"
-        message={`Bạn chắc chắn muốn xóa "${deleteTarget?.name ?? ""}"?`}
+        visible={!!deleteTarget}
+        title="Xóa danh mục?"
+        message={`Bạn có chắc muốn xóa "${(deleteTarget as any)?.name ?? ""}"?`}
         deleting={deleting}
-        onCancel={() => setDeleteOpen(false)}
-        onConfirm={doDelete}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
       />
     </View>
   );
 }
 
+function TabButton({
+  label,
+  count,
+  active,
+  color,
+  onPress,
+  ui,
+}: {
+  label: string;
+  count: number;
+  active: boolean;
+  color: string;
+  onPress: () => void;
+  ui: Ui;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[
+        styles.tab,
+        {
+          backgroundColor: active ? `${color}20` : "transparent",
+          borderColor: active ? `${color}55` : "transparent",
+        },
+      ]}
+    >
+      <Text style={[styles.tabText, { color: active ? color : ui.muted }]}>
+        {label}
+      </Text>
+      <View
+        style={[
+          styles.countPill,
+          { backgroundColor: active ? color : ui.input },
+        ]}
+      >
+        <Text
+          style={[styles.countText, { color: active ? "#063B2B" : ui.muted }]}
+        >
+          {count}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
-
-  page: {
-    flex: 1,
-    width: "100%",
-    maxWidth: 560,
-    alignSelf: "center",
-    paddingHorizontal: 16,
-  },
-
-  shadow: {
-    shadowColor: "#000",
-    shadowOpacity: 0.08,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 4,
-  },
-
-  headerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-
-  title: { fontFamily: "Faustina_700Bold", fontSize: 22 },
+  header: { flexDirection: "row", alignItems: "center", gap: 12 },
+  title: { fontFamily: "Faustina_700Bold", fontSize: 29, letterSpacing: -0.7 },
   subtitle: {
-    marginTop: 6,
+    marginTop: 3,
     fontFamily: "Faustina_400Regular",
     fontSize: 13,
     lineHeight: 18,
   },
-
   addBtn: {
-    backgroundColor: GREEN,
-    paddingHorizontal: 16,
-    height: 38,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
-    overflow: "hidden",
-    shadowColor: "#000",
-    shadowOpacity: 0.12,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: Platform.OS === "android" ? 4 : 0,
   },
-  addBtnText: {
+  hero: {
+    marginTop: 18,
+    borderRadius: 30,
+    padding: 18,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  heroLabel: {
+    fontFamily: "Faustina_600SemiBold",
+    color: "rgba(6,59,43,0.72)",
+    fontSize: 13,
+  },
+  heroValue: {
+    marginTop: 4,
     fontFamily: "Faustina_700Bold",
     color: "#063B2B",
-    fontSize: 13.5,
+    fontSize: 38,
   },
-
-  searchBox: { marginTop: 14, borderRadius: 18, padding: 12 },
-  searchInner: {
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    height: 44,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
+  heroDesc: {
+    fontFamily: "Faustina_500Medium",
+    color: "rgba(6,59,43,0.74)",
+    fontSize: 12.5,
+  },
+  tabBox: {
+    marginTop: 14,
     borderWidth: 1,
-  },
-  searchInput: { flex: 1, fontFamily: "Faustina_500Medium", fontSize: 13.5 },
-
-  tabsCard: {
-    marginTop: 12,
-    borderRadius: 18,
-    padding: 10,
+    borderRadius: 24,
+    padding: 6,
     flexDirection: "row",
-    gap: 10,
+    gap: 6,
   },
-  tabPill: {
+  tab: {
     flex: 1,
-    height: 46,
-    borderRadius: 16,
+    height: 42,
+    borderRadius: 18,
+    borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    borderWidth: 1,
-    overflow: "hidden",
+    gap: 7,
   },
-  tabEmoji: { fontSize: 16 },
   tabText: { fontFamily: "Faustina_700Bold", fontSize: 13 },
-  tabCount: { fontFamily: "Faustina_600SemiBold" },
-
-  listCard: { marginTop: 12, borderRadius: 18, padding: 12 },
-
-  groupBlock: { marginBottom: 12 },
-
-  parentCard: {
-    borderRadius: 16,
-    padding: 12,
+  countPill: {
+    minWidth: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 7,
+  },
+  countText: { fontFamily: "Faustina_700Bold", fontSize: 11 },
+  search: {
+    marginTop: 14,
+    height: 46,
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingHorizontal: 13,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
+  },
+  searchInput: { flex: 1, fontFamily: "Faustina_600SemiBold", fontSize: 13 },
+  sectionRow: {
+    marginTop: 18,
+    marginBottom: 10,
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  sectionTitle: { fontFamily: "Faustina_700Bold", fontSize: 18 },
+  link: { fontFamily: "Faustina_700Bold", fontSize: 12.5 },
+  loading: { paddingVertical: 40, alignItems: "center" },
+  empty: {
+    borderRadius: 24,
     borderWidth: 1,
-    borderTopWidth: 3,
-    borderLeftWidth: 3,
-  },
-
-  expandBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    padding: 24,
     alignItems: "center",
-    justifyContent: "center",
   },
-
-  iconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-  },
-  iconEmoji: {
-    fontSize: 20,
-    lineHeight: 24,
-    includeFontPadding: false,
-    textAlign: "center",
-    ...(Platform.OS === "android"
-      ? { textAlignVertical: "center" as any }
-      : {}),
-  },
-
-  iconEmojiSmall: {
-    fontSize: 18,
-    lineHeight: 22,
-    includeFontPadding: false,
-    textAlign: "center",
-    ...(Platform.OS === "android"
-      ? { textAlignVertical: "center" as any }
-      : {}),
-  },
-
-  parentName: { fontFamily: "Faustina_700Bold", fontSize: 14 },
-  parentSub: {
+  emptyTitle: { marginTop: 10, fontFamily: "Faustina_700Bold", fontSize: 17 },
+  emptyText: {
+    marginTop: 5,
     fontFamily: "Faustina_400Regular",
     fontSize: 12.5,
-    marginTop: 2,
+    textAlign: "center",
   },
-
-  parentActions: { flexDirection: "row", alignItems: "center", gap: 6 },
-
-  actionIconWrap: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+  catCard: { borderRadius: 24, borderWidth: 1, padding: 13 },
+  catTop: { flexDirection: "row", alignItems: "center", gap: 9 },
+  catIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-    overflow: "hidden",
   },
-
-  childrenWrap: {
-    marginTop: 10,
+  emoji: { fontSize: 24 },
+  catName: { fontFamily: "Faustina_700Bold", fontSize: 15.5 },
+  catSub: { marginTop: 2, fontFamily: "Faustina_400Regular", fontSize: 12 },
+  iconBtn: {
+    width: 32,
+    height: 32,
     borderRadius: 16,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingBottom: 6,
+    alignItems: "center",
+    justifyContent: "center",
   },
-
+  childBox: { marginTop: 12, borderRadius: 18, padding: 8, gap: 6 },
   childRow: {
-    paddingTop: 10,
-    paddingBottom: 10,
-    borderTopWidth: 1,
+    minHeight: 38,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 9,
+    paddingHorizontal: 6,
   },
-  childIndent: { width: 26 },
-
-  iconCircleSmall: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+  childIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
   },
-
+  childEmoji: { fontSize: 17 },
   childName: { flex: 1, fontFamily: "Faustina_600SemiBold", fontSize: 13 },
-
-  childActions: { flexDirection: "row", alignItems: "center", gap: 6 },
-
-  empty: {
-    textAlign: "center",
-    paddingVertical: 18,
-    fontFamily: "Faustina_500Medium",
+  childDelete: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  shadow: {
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.09,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 9 },
+    elevation: 3,
+  },
+  darkShadow: {
+    shadowColor: "#000",
+    shadowOpacity: 0.22,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 2,
   },
 });

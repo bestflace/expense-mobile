@@ -4,9 +4,13 @@ export type GroupMessage = {
   id: number;
   groupId: number;
   senderId?: string | null;
+
   senderName?: string | null;
+  senderFullName?: string | null;
+  senderNickname?: string | null;
   senderEmail?: string | null;
   senderAvatarUrl?: string | null;
+
   messageType: "text" | "system";
   content: string;
   createdAt: string;

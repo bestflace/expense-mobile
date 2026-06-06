@@ -33,17 +33,14 @@ import { useTheme } from "../../theme/ThemeContext";
 
 type Wallet = { id: string | number; name?: string; title?: string };
 
-const BG = "#F3F5F7";
-const CARD = "#FFFFFF";
-const INPUT_BG = "#DADADA";
 const GREEN = "#4EECA5";
-
-const INCOME_ACTIVE = "rgba(78,236,165,0.45)";
-const EXPENSE_ACTIVE = "rgba(252,165,165,0.55)";
+const RED = "#EF4444";
+const ORANGE = "#F97316";
 
 function onlyDigits(s: string) {
   return s.replace(/[^\d]/g, "");
 }
+
 function parentKey(c: any) {
   return (
     c?.parentCategoryId ??
@@ -53,9 +50,11 @@ function parentKey(c: any) {
     null
   );
 }
+
 function safeText(x: any) {
   return String(x ?? "");
 }
+
 function inferIsoDate(tx: any) {
   const v =
     tx?.date ??
@@ -64,10 +63,13 @@ function inferIsoDate(tx: any) {
     tx?.createdAt ??
     tx?.created_at ??
     null;
+
   if (!v) return "";
+
   const s = String(v);
   if (s.includes("T")) return s.slice(0, 10);
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+
   try {
     return new Date(s).toISOString().slice(0, 10);
   } catch {
@@ -75,37 +77,49 @@ function inferIsoDate(tx: any) {
   }
 }
 
+function formatMoney(value: string) {
+  const n = Number(value || 0);
+  if (!n) return "0 đ";
+  return n.toLocaleString("vi-VN") + " đ";
+}
+
 export default function EditTransactionScreen() {
   const nav = useNavigation<any>();
   const route = useRoute<any>();
   const insets = useSafeAreaInsets();
 
-  // 🔹 Dùng chung ThemeContext như AddTransactionScreen
   const { mode } = useTheme();
   const isDark = mode === "dark";
 
   const ui = useMemo(() => {
-    // Light mode giống AddTransaction
-    if (!isDark)
+    if (!isDark) {
       return {
-        bg: BG,
-        card: CARD,
-        input: INPUT_BG,
-        text: "#111111",
-        muted: "rgba(0,0,0,0.55)",
+        bg: "#F3F6F5",
+        card: "#FFFFFF",
+        card2: "#F8FAFC",
+        input: "#EEF3F1",
+        text: "#0F172A",
+        muted: "rgba(15,23,42,0.58)",
+        subtle: "rgba(15,23,42,0.35)",
+        border: "rgba(15,23,42,0.08)",
+        danger: RED,
       };
+    }
 
-    // Dark mode – chỉ đổi màu, không đổi layout
     return {
-      bg: "#020617", // slate-950
-      card: "rgba(15,23,42,0.96)", // slate-900
-      input: "rgba(30,41,59,0.9)", // slate-800-ish
-      text: "rgba(248,250,252,0.96)", // slate-50
-      muted: "rgba(148,163,184,0.95)", // slate-400
+      bg: "#020617",
+      card: "rgba(15,23,42,0.96)",
+      card2: "rgba(30,41,59,0.82)",
+      input: "rgba(30,41,59,0.92)",
+      text: "rgba(248,250,252,0.98)",
+      muted: "rgba(148,163,184,0.86)",
+      subtle: "rgba(148,163,184,0.58)",
+      border: "rgba(148,163,184,0.25)",
+      danger: "#F97373",
     };
   }, [isDark]);
 
-  const shadow = isDark ? {} : styles.shadow;
+  const shadow = isDark ? styles.darkShadow : styles.shadow;
 
   const tx = route.params?.tx;
   const txId = tx?.id ?? tx?.transactionId ?? tx?.transaction_id;
@@ -127,26 +141,29 @@ export default function EditTransactionScreen() {
   const didMount = useRef(false);
 
   const [categoryId, setCategoryId] = useState<any>(
-    tx?.categoryId ?? tx?.category_id ?? null
+    tx?.categoryId ?? tx?.category_id ?? null,
   );
   const [subCategoryId, setSubCategoryId] = useState<any>(
-    tx?.subCategoryId ?? tx?.sub_category_id ?? null
+    tx?.subCategoryId ?? tx?.sub_category_id ?? null,
   );
   const [walletId, setWalletId] = useState<any>(
-    tx?.walletId ?? tx?.wallet_id ?? null
+    tx?.walletId ?? tx?.wallet_id ?? null,
   );
 
   const [amountText, setAmountText] = useState(
-    initAmount ? String(initAmount) : ""
+    initAmount ? String(initAmount) : "",
   );
   const [date, setDate] = useState(inferIsoDate(tx));
   const [description, setDescription] = useState(
-    tx?.description ?? tx?.note ?? ""
+    tx?.description ?? tx?.note ?? "",
   );
 
   const [picker, setPicker] = useState<
     null | "category" | "subCategory" | "wallet"
   >(null);
+
+  const isIncome = type === "income";
+  const mainColor = isIncome ? GREEN : ORANGE;
 
   const showToast = (msg: string) => {
     Toast.hide();
@@ -177,15 +194,14 @@ export default function EditTransactionScreen() {
       setCategories(catsArr);
       setWallets(wsArr);
 
-      // fallback wallet nếu null
       if (!walletId && wsArr.length) setWalletId(wsArr[0]?.id);
 
-      // đảm bảo chọn category hợp lệ theo type
       if (categoryId) return;
 
       const roots = catsArr.filter(
-        (c: any) => !parentKey(c) && c?.type === type
+        (c: any) => !parentKey(c) && c?.type === type,
       );
+
       if (roots.length) setCategoryId(roots[0].id);
     } finally {
       setLoading(false);
@@ -250,8 +266,9 @@ export default function EditTransactionScreen() {
     lastTypeRef.current = type;
 
     const roots = categories.filter(
-      (c: any) => !parentKey(c) && c?.type === type
+      (c: any) => !parentKey(c) && c?.type === type,
     );
+
     setCategoryId(roots[0]?.id ?? null);
     setSubCategoryId(null);
   }, [type, categories]);
@@ -260,7 +277,7 @@ export default function EditTransactionScreen() {
     return categories
       .filter((c: any) => !parentKey(c) && c?.type === type)
       .sort((a: any, b: any) =>
-        safeText(a.name).localeCompare(safeText(b.name), "vi")
+        safeText(a.name).localeCompare(safeText(b.name), "vi"),
       );
   }, [categories, type]);
 
@@ -269,7 +286,7 @@ export default function EditTransactionScreen() {
     return categories
       .filter((c: any) => String(parentKey(c)) === String(categoryId))
       .sort((a: any, b: any) =>
-        safeText(a.name).localeCompare(safeText(b.name), "vi")
+        safeText(a.name).localeCompare(safeText(b.name), "vi"),
       );
   }, [categories, categoryId]);
 
@@ -280,7 +297,7 @@ export default function EditTransactionScreen() {
 
   const subCategoryLabel = useMemo(() => {
     const c = categories.find(
-      (x: any) => String(x.id) === String(subCategoryId)
+      (x: any) => String(x.id) === String(subCategoryId),
     );
     return c?.name ?? "";
   }, [categories, subCategoryId]);
@@ -292,12 +309,14 @@ export default function EditTransactionScreen() {
 
   const validate = () => {
     if (!txId) return "Không tìm thấy id giao dịch";
+
     const amt = Number(amountText || "0");
-    if (!Number.isFinite(amt) || amt <= 0) return "Số tiền phải > 0";
+    if (!Number.isFinite(amt) || amt <= 0) return "Số tiền phải lớn hơn 0";
     if (!categoryId) return "Vui lòng chọn danh mục";
     if (!walletId) return "Vui lòng chọn ví";
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
       return "Ngày phải theo dạng YYYY-MM-DD";
+
     return null;
   };
 
@@ -325,7 +344,7 @@ export default function EditTransactionScreen() {
       setTimeout(() => nav.goBack(), 450);
     } catch (e: any) {
       showToast(
-        e?.response?.data?.message ?? "Cập nhật thất bại. Vui lòng thử lại."
+        e?.response?.data?.message ?? "Cập nhật thất bại. Vui lòng thử lại.",
       );
     } finally {
       setSubmitting(false);
@@ -343,7 +362,9 @@ export default function EditTransactionScreen() {
         onPress: async () => {
           try {
             setSubmitting(true);
+
             await softDeleteTransaction(txId);
+
             showToast("Xóa giao dịch thành công");
             setTimeout(() => nav.goBack(), 450);
           } catch (e: any) {
@@ -356,213 +377,223 @@ export default function EditTransactionScreen() {
     ]);
   };
 
-  const SegBtn = ({
-    active,
-    label,
-    emoji,
-    activeBg,
-    onPress,
-  }: {
-    active: boolean;
-    label: string;
-    emoji: string;
-    activeBg: string;
-    onPress: () => void;
-  }) => (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.segBtn,
-        {
-          backgroundColor: active ? activeBg : ui.input,
-          opacity: pressed ? 0.9 : 1,
-        },
-        shadow,
-      ]}
-    >
-      <Text style={styles.segEmoji}>{emoji}</Text>
-      <Text
-        style={[
-          styles.segText,
-          { color: ui.text }, // dynamic color cho dark/light
-        ]}
-      >
-        {label}
-      </Text>
-    </Pressable>
-  );
-
-  const FieldBox = ({
-    label,
-    value,
-    placeholder,
-    onPress,
-    disabled,
-  }: {
-    label: string;
-    value: string;
-    placeholder: string;
-    onPress: () => void;
-    disabled?: boolean;
-  }) => (
-    <View style={{ flex: 1 }}>
-      <Text style={[styles.label, { color: ui.text }]}>{label}</Text>
-      <Pressable
-        onPress={onPress}
-        disabled={disabled}
-        style={({ pressed }) => [
-          styles.select,
-          {
-            backgroundColor: ui.input,
-            opacity: disabled ? 0.55 : pressed ? 0.9 : 1,
-          },
-        ]}
-      >
-        <Text
-          numberOfLines={1}
-          style={[styles.selectText, { color: value ? ui.text : ui.muted }]}
-        >
-          {value || placeholder}
-        </Text>
-        <Ionicons name="chevron-down" size={16} color={ui.muted} />
-      </Pressable>
-    </View>
-  );
-
   return (
-    <View
-      style={[
-        styles.screen,
-        { backgroundColor: ui.bg, paddingTop: insets.top },
-      ]}
-    >
+    <View style={[styles.screen, { backgroundColor: ui.bg }]}>
+      <View style={{ height: insets.top, backgroundColor: ui.bg }} />
+
       <ScrollView
         contentContainerStyle={{
-          padding: 16,
-          paddingBottom: insets.bottom + 24,
+          paddingHorizontal: 16,
+          paddingTop: 10,
+          paddingBottom: insets.bottom + 28,
         }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Back */}
-        <Pressable
-          onPress={() => nav.goBack()}
-          hitSlop={10}
-          style={styles.backBtn}
+        <View style={styles.headerRow}>
+          <Pressable
+            onPress={() => nav.goBack()}
+            hitSlop={10}
+            style={styles.backBtn}
+          >
+            <Ionicons name="chevron-back" size={24} color={ui.text} />
+          </Pressable>
+
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.h1, { color: ui.text }]}>
+              Chỉnh sửa giao dịch
+            </Text>
+            <Text style={[styles.h2, { color: ui.muted }]}>
+              Cập nhật thông tin giao dịch đã ghi nhận.
+            </Text>
+          </View>
+        </View>
+
+        <View
+          style={[
+            styles.previewCard,
+            { backgroundColor: ui.card, borderColor: ui.border },
+            shadow,
+          ]}
         >
-          <Ionicons name="chevron-back" size={26} color={ui.text} />
-        </Pressable>
+          <View
+            style={[
+              styles.previewIcon,
+              {
+                backgroundColor: `${mainColor}22`,
+                borderColor: `${mainColor}44`,
+              },
+            ]}
+          >
+            <Ionicons
+              name={
+                isIncome
+                  ? "arrow-down-circle-outline"
+                  : "arrow-up-circle-outline"
+              }
+              size={28}
+              color={mainColor}
+            />
+          </View>
 
-        <Text style={[styles.h1, { color: ui.text }]}>Chỉnh sửa giao dịch</Text>
-        <Text style={[styles.h2, { color: ui.muted }]}>
-          Thêm giao dịch thu nhập hoặc chi tiêu mới
-        </Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.previewLabel, { color: ui.muted }]}>
+              {isIncome ? "Khoản thu" : "Khoản chi"}
+            </Text>
 
-        <View style={[styles.card, { backgroundColor: ui.card }, shadow]}>
+            <Text
+              style={[
+                styles.previewAmount,
+                { color: isIncome ? GREEN : ui.danger },
+              ]}
+              numberOfLines={1}
+            >
+              {isIncome ? "+" : "-"}
+              {formatMoney(amountText)}
+            </Text>
+
+            <Text
+              style={[styles.previewDesc, { color: ui.muted }]}
+              numberOfLines={1}
+            >
+              {categoryLabel || "Chưa chọn danh mục"} •{" "}
+              {walletLabel || "Chưa chọn ví"}
+            </Text>
+          </View>
+        </View>
+
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: ui.card, borderColor: ui.border },
+            shadow,
+          ]}
+        >
           {loading ? (
-            <View style={{ paddingVertical: 16 }}>
-              <ActivityIndicator />
+            <View style={styles.centerLoading}>
+              <ActivityIndicator color={GREEN} />
+              <Text style={[styles.loadingText, { color: ui.muted }]}>
+                Đang tải giao dịch...
+              </Text>
             </View>
           ) : (
             <>
               <Text style={[styles.label, { color: ui.text }]}>
                 Loại giao dịch
               </Text>
-              <View style={styles.segRow}>
-                <SegBtn
-                  active={type === "income"}
-                  label="Thu nhập"
-                  emoji="💰"
-                  activeBg={INCOME_ACTIVE}
-                  onPress={() => setType("income")}
-                />
-                <SegBtn
-                  active={type === "expense"}
+
+              <View style={styles.typeRow}>
+                <TypeButton
                   label="Chi tiêu"
-                  emoji="💸"
-                  activeBg={EXPENSE_ACTIVE}
+                  icon="arrow-up-circle-outline"
+                  active={type === "expense"}
+                  color={ORANGE}
+                  ui={ui}
                   onPress={() => setType("expense")}
+                />
+                <TypeButton
+                  label="Thu nhập"
+                  icon="arrow-down-circle-outline"
+                  active={type === "income"}
+                  color={GREEN}
+                  ui={ui}
+                  onPress={() => setType("income")}
                 />
               </View>
 
-              <View style={{ height: 14 }} />
+              <Text style={[styles.label, { color: ui.text, marginTop: 14 }]}>
+                Số tiền
+              </Text>
+
+              <View
+                style={[
+                  styles.amountInput,
+                  { backgroundColor: ui.input, borderColor: ui.border },
+                ]}
+              >
+                <Text style={[styles.currency, { color: mainColor }]}>₫</Text>
+                <TextInput
+                  value={amountText}
+                  onChangeText={(t) => setAmountText(onlyDigits(t))}
+                  keyboardType="numeric"
+                  placeholder="0"
+                  placeholderTextColor={ui.muted}
+                  style={[styles.amountText, { color: ui.text }]}
+                />
+              </View>
 
               <View style={styles.twoCols}>
                 <FieldBox
                   label="Danh mục"
                   value={categoryLabel}
                   placeholder="Chọn danh mục"
+                  icon="folder-outline"
                   onPress={() => setPicker("category")}
                   disabled={rootCategories.length === 0}
+                  ui={ui}
                 />
+
                 <FieldBox
                   label="Danh mục con"
                   value={subCategoryLabel}
                   placeholder={
-                    subCategories.length ? "Chọn danh mục con" : "None"
+                    subCategories.length ? "Chọn danh mục con" : "Không có"
                   }
+                  icon="folder-open-outline"
                   onPress={() => setPicker("subCategory")}
                   disabled={subCategories.length === 0}
+                  ui={ui}
                 />
               </View>
 
-              <View style={{ height: 12 }} />
-
               <View style={styles.twoCols}>
+                <FieldBox
+                  label="Ví"
+                  value={walletLabel}
+                  placeholder="Chọn ví"
+                  icon="wallet-outline"
+                  onPress={() => setPicker("wallet")}
+                  disabled={wallets.length === 0}
+                  ui={ui}
+                />
+
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.label, { color: ui.text }]}>
-                    Số tiền
-                  </Text>
+                  <Text style={[styles.label, { color: ui.text }]}>Ngày</Text>
                   <View
-                    style={[styles.inputRow, { backgroundColor: ui.input }]}
+                    style={[
+                      styles.inputBox,
+                      { backgroundColor: ui.input, borderColor: ui.border },
+                    ]}
                   >
-                    <Text style={[styles.currency, { color: ui.muted }]}>
-                      ₫
-                    </Text>
+                    <Ionicons name="calendar-outline" size={17} color={GREEN} />
                     <TextInput
-                      value={amountText}
-                      onChangeText={(t) => setAmountText(onlyDigits(t))}
-                      keyboardType="numeric"
-                      placeholder="0"
+                      value={date}
+                      onChangeText={setDate}
+                      placeholder="YYYY-MM-DD"
                       placeholderTextColor={ui.muted}
                       style={[styles.inputText, { color: ui.text }]}
                     />
                   </View>
                 </View>
-
-                <FieldBox
-                  label="Ví"
-                  value={walletLabel}
-                  placeholder="Chọn ví"
-                  onPress={() => setPicker("wallet")}
-                  disabled={wallets.length === 0}
-                />
               </View>
 
-              <View style={{ height: 12 }} />
+              <Text style={[styles.label, { color: ui.text, marginTop: 14 }]}>
+                Mô tả
+              </Text>
 
-              <Text style={[styles.label, { color: ui.text }]}>Ngày</Text>
-              <View style={[styles.inputRow, { backgroundColor: ui.input }]}>
-                <Ionicons name="calendar-outline" size={18} color={ui.muted} />
-                <TextInput
-                  value={date}
-                  onChangeText={setDate}
-                  placeholder="YYYY-MM-DD"
-                  placeholderTextColor={ui.muted}
-                  style={[styles.inputText, { color: ui.text }]}
-                />
-              </View>
-
-              <View style={{ height: 12 }} />
-
-              <Text style={[styles.label, { color: ui.text }]}>Mô tả</Text>
-              <View style={[styles.textArea, { backgroundColor: ui.input }]}>
+              <View
+                style={[
+                  styles.textArea,
+                  { backgroundColor: ui.input, borderColor: ui.border },
+                ]}
+              >
                 <TextInput
                   value={description}
                   onChangeText={setDescription}
                   placeholder="Nhập mô tả..."
                   placeholderTextColor={ui.muted}
                   multiline
+                  textAlignVertical="top"
                   style={[styles.textAreaInput, { color: ui.text }]}
                 />
               </View>
@@ -572,10 +603,27 @@ export default function EditTransactionScreen() {
 
         <View style={styles.bottomRow}>
           <Pressable
+            onPress={onDelete}
+            disabled={submitting || loading}
+            style={({ pressed }) => [
+              styles.deleteBtn,
+              {
+                backgroundColor: "rgba(239,68,68,0.12)",
+                opacity: submitting || loading ? 0.6 : pressed ? 0.9 : 1,
+              },
+            ]}
+          >
+            <Ionicons name="trash-outline" size={18} color={ui.danger} />
+            <Text style={[styles.deleteBtnText, { color: ui.danger }]}>
+              Xóa
+            </Text>
+          </Pressable>
+
+          <Pressable
             onPress={onSave}
             disabled={submitting || loading}
             style={({ pressed }) => [
-              styles.bottomBtn,
+              styles.primaryBtn,
               {
                 backgroundColor: GREEN,
                 opacity: submitting || loading ? 0.65 : pressed ? 0.9 : 1,
@@ -584,44 +632,17 @@ export default function EditTransactionScreen() {
             ]}
           >
             {submitting ? (
-              <ActivityIndicator />
+              <ActivityIndicator color="#063B2B" />
             ) : (
-              <Text
-                style={[
-                  styles.bottomBtnText,
-                  { color: isDark ? "#052E1B" : "#0E1B13" },
-                ]}
-              >
-                Lưu thay đổi
-              </Text>
+              <>
+                <Ionicons name="save-outline" size={18} color="#063B2B" />
+                <Text style={styles.primaryBtnText}>Lưu thay đổi</Text>
+              </>
             )}
-          </Pressable>
-
-          <Pressable
-            onPress={onDelete}
-            disabled={submitting || loading}
-            style={({ pressed }) => [
-              styles.bottomBtn,
-              {
-                backgroundColor: GREEN,
-                opacity: submitting || loading ? 0.65 : pressed ? 0.9 : 1,
-              },
-              shadow,
-            ]}
-          >
-            <Text
-              style={[
-                styles.bottomBtnText,
-                { color: isDark ? "#052E1B" : "#0E1B13" },
-              ]}
-            >
-              Xóa giao dịch
-            </Text>
           </Pressable>
         </View>
       </ScrollView>
 
-      {/* Pickers */}
       <SelectModal
         visible={picker === "category"}
         title="Chọn danh mục"
@@ -664,82 +685,290 @@ export default function EditTransactionScreen() {
   );
 }
 
+function TypeButton({
+  label,
+  icon,
+  active,
+  color,
+  ui,
+  onPress,
+}: {
+  label: string;
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  active: boolean;
+  color: string;
+  ui: any;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[
+        styles.typeBtn,
+        {
+          backgroundColor: active ? `${color}22` : ui.input,
+          borderColor: active ? color : ui.border,
+        },
+      ]}
+    >
+      <Ionicons name={icon} size={18} color={active ? color : ui.muted} />
+      <Text style={[styles.typeText, { color: active ? color : ui.text }]}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function FieldBox({
+  label,
+  value,
+  placeholder,
+  icon,
+  onPress,
+  disabled,
+  ui,
+}: {
+  label: string;
+  value: string;
+  placeholder: string;
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  onPress: () => void;
+  disabled?: boolean;
+  ui: any;
+}) {
+  return (
+    <View style={{ flex: 1 }}>
+      <Text style={[styles.label, { color: ui.text }]}>{label}</Text>
+
+      <Pressable
+        onPress={onPress}
+        disabled={disabled}
+        style={({ pressed }) => [
+          styles.selectBox,
+          {
+            backgroundColor: ui.input,
+            borderColor: ui.border,
+            opacity: disabled ? 0.55 : pressed ? 0.9 : 1,
+          },
+        ]}
+      >
+        <Ionicons name={icon} size={16} color={GREEN} />
+
+        <Text
+          numberOfLines={1}
+          style={[styles.selectText, { color: value ? ui.text : ui.muted }]}
+        >
+          {value || placeholder}
+        </Text>
+
+        <Ionicons name="chevron-down" size={15} color={ui.muted} />
+      </Pressable>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-
-  backBtn: { width: 34, height: 34, justifyContent: "center" },
-
-  h1: { marginTop: 8, fontFamily: "Faustina_700Bold", fontSize: 20 },
-  h2: { marginTop: 4, fontFamily: "Faustina_500Medium" },
-
-  card: { marginTop: 14, borderRadius: 16, padding: 14 },
-
-  label: { fontFamily: "Faustina_700Bold", fontSize: 13, marginBottom: 8 },
-
-  segRow: { flexDirection: "row", gap: 12 },
-  segBtn: {
-    flex: 1,
-    height: 48,
-    borderRadius: 14,
+  headerRow: {
     flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  backBtn: {
+    width: 34,
+    height: 34,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  h1: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 24,
+    letterSpacing: -0.4,
+  },
+  h2: {
+    marginTop: 3,
+    fontFamily: "Faustina_400Regular",
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  previewCard: {
+    marginTop: 16,
+    borderRadius: 26,
+    borderWidth: 1,
+    padding: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+  },
+  previewIcon: {
+    width: 58,
+    height: 58,
+    borderRadius: 22,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: 10,
   },
-  segEmoji: { fontSize: 16 },
-  segText: {
+  previewLabel: {
+    fontFamily: "Faustina_500Medium",
+    fontSize: 12.5,
+  },
+  previewAmount: {
+    marginTop: 3,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 28,
+    letterSpacing: -0.5,
+  },
+  previewDesc: {
+    marginTop: 4,
+    fontFamily: "Faustina_400Regular",
+    fontSize: 12.5,
+  },
+  card: {
+    marginTop: 14,
+    borderRadius: 24,
+    borderWidth: 1,
+    padding: 15,
+  },
+  centerLoading: {
+    minHeight: 260,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  loadingText: {
+    marginTop: 10,
+    fontFamily: "Faustina_400Regular",
+    fontSize: 12.5,
+  },
+  label: {
     fontFamily: "Faustina_700Bold",
     fontSize: 13,
+    marginBottom: 8,
   },
-
-  twoCols: { flexDirection: "row", gap: 12 },
-
-  select: {
-    height: 42,
-    borderRadius: 12,
-    paddingHorizontal: 12,
+  typeRow: {
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+    gap: 12,
   },
-  selectText: { flex: 1, fontFamily: "Faustina_500Medium", fontSize: 13 },
-
-  inputRow: {
-    height: 42,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  currency: { fontFamily: "Faustina_700Bold" },
-  inputText: { flex: 1, fontFamily: "Faustina_700Bold", fontSize: 13 },
-
-  textArea: { borderRadius: 12, padding: 12, minHeight: 120 },
-  textAreaInput: {
-    minHeight: 90,
-    fontFamily: "Faustina_500Medium",
-    fontSize: 13,
-  },
-
-  bottomRow: { flexDirection: "row", gap: 16, marginTop: 18 },
-  bottomBtn: {
+  typeBtn: {
     flex: 1,
     height: 44,
-    borderRadius: 22,
+    borderRadius: 18,
+    borderWidth: 1,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 7,
   },
-  bottomBtnText: {
+  typeText: {
     fontFamily: "Faustina_700Bold",
     fontSize: 13,
   },
-
+  amountInput: {
+    height: 54,
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  currency: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 20,
+  },
+  amountText: {
+    flex: 1,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 22,
+  },
+  twoCols: {
+    marginTop: 14,
+    flexDirection: "row",
+    gap: 12,
+  },
+  selectBox: {
+    height: 44,
+    borderRadius: 17,
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+  },
+  selectText: {
+    flex: 1,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 12.5,
+  },
+  inputBox: {
+    height: 44,
+    borderRadius: 17,
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+  },
+  inputText: {
+    flex: 1,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 12.5,
+  },
+  textArea: {
+    minHeight: 110,
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 12,
+  },
+  textAreaInput: {
+    minHeight: 82,
+    fontFamily: "Faustina_500Medium",
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  bottomRow: {
+    flexDirection: "row",
+    gap: 12,
+    marginTop: 16,
+  },
+  deleteBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: 23,
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    gap: 7,
+  },
+  deleteBtnText: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 13.5,
+  },
+  primaryBtn: {
+    flex: 1.45,
+    height: 46,
+    borderRadius: 23,
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    gap: 7,
+  },
+  primaryBtnText: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 13.5,
+    color: "#063B2B",
+  },
   shadow: {
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.09,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 3,
+  },
+  darkShadow: {
     shadowColor: "#000",
-    shadowOpacity: 0.14,
+    shadowOpacity: 0.22,
     shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 6,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 2,
   },
 });

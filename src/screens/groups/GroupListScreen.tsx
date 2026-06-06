@@ -2,24 +2,21 @@ import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
   Text,
   View,
-  Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
-import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
-import * as Haptics from "expo-haptics";
 
 import { useTheme } from "../../theme/ThemeContext";
-import { FamilyGroup, getMyGroups } from "../../services/groups";
+import { FamilyGroup, GroupRole, getMyGroups } from "../../services/groups";
 import { getUnreadNotificationCount } from "../../services/notifications";
-import type { GroupStackParamList } from "../../app/GroupStack";
 import {
   commonStyles,
   getErrMsg,
@@ -27,12 +24,28 @@ import {
   getShadow,
   GREEN,
 } from "./groupUi";
+import FinAvatar from "../../components/fintech/FinAvatar";
 
-type Nav = NativeStackNavigationProp<GroupStackParamList>;
+function getGroupName(group: FamilyGroup) {
+  return group.name || "Nhóm tài chính";
+}
+
+function getGroupDescription(group: FamilyGroup) {
+  return group.description || "Quản lý chi tiêu, ngân sách và đóng góp chung";
+}
+
+function getMemberCount(group: FamilyGroup) {
+  return Number(group.memberCount || 1);
+}
+
+function getRole(group: FamilyGroup): GroupRole {
+  return group.myRole || "member";
+}
 
 export default function GroupListScreen() {
-  const nav = useNavigation<Nav>();
+  const nav = useNavigation<any>();
   const insets = useSafeAreaInsets();
+
   const { mode } = useTheme();
   const isDark = mode === "dark";
   const ui = useMemo(() => getGroupUi(isDark), [isDark]);
@@ -42,6 +55,7 @@ export default function GroupListScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+
   const load = useCallback(async () => {
     try {
       const [groupsData, unreadData] = await Promise.all([
@@ -65,12 +79,17 @@ export default function GroupListScreen() {
     }, [load]),
   );
 
-  const onCreate = async () => {
-    try {
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch {}
+  const onRefresh = () => {
+    setRefreshing(true);
+    load();
+  };
+
+  const onCreate = () => {
     nav.navigate("CreateGroup");
   };
+
+  const ownerCount = groups.filter((g: any) => getRole(g) === "owner").length;
+  const memberCount = groups.length - ownerCount;
 
   return (
     <View style={[commonStyles.root, { backgroundColor: ui.bg }]}>
@@ -79,15 +98,16 @@ export default function GroupListScreen() {
       <View style={commonStyles.page}>
         <View style={styles.headerRow}>
           <View style={{ flex: 1, paddingRight: 12 }}>
-            <Text style={[commonStyles.h1, { color: ui.text }]}>
-              Nhóm gia đình
+            <Text style={[styles.eyebrow, { color: GREEN }]}>
+              GROUP FINANCE
             </Text>
-            <Text style={[commonStyles.h2, { color: ui.muted }]}>
-              Quản lý chi tiêu chung, thành viên và trò chuyện nhóm
+            <Text style={[styles.title, { color: ui.text }]}>Nhóm của bạn</Text>
+            <Text style={[styles.subtitle, { color: ui.muted }]}>
+              Quản lý tài chính chung cùng gia đình, bạn bè hoặc nhóm dự án.
             </Text>
           </View>
 
-          <View style={{ flexDirection: "row", gap: 8 }}>
+          <View style={styles.headerActions}>
             <Pressable
               onPress={() => nav.navigate("Notifications")}
               style={[
@@ -96,11 +116,7 @@ export default function GroupListScreen() {
                 shadow,
               ]}
             >
-              <Ionicons
-                name="notifications-outline"
-                size={19}
-                color={ui.iconColor || GREEN}
-              />
+              <Ionicons name="notifications-outline" size={20} color={GREEN} />
 
               {unreadCount > 0 && (
                 <View style={styles.badge}>
@@ -116,51 +132,64 @@ export default function GroupListScreen() {
               android_ripple={{ color: "rgba(6,59,43,0.12)" }}
               style={({ pressed }) => [
                 styles.addBtn,
-                { opacity: pressed && Platform.OS !== "android" ? 0.9 : 1 },
+                {
+                  opacity: pressed && Platform.OS !== "android" ? 0.9 : 1,
+                },
               ]}
             >
               <Ionicons name="add" size={18} color="#063B2B" />
-              <Text style={styles.addBtnText}>Tạo nhóm</Text>
+              <Text style={styles.addBtnText}>Tạo</Text>
             </Pressable>
           </View>
         </View>
 
-        <Pressable
-          onPress={() => nav.navigate("GroupInvitations")}
+        <View
           style={[
-            styles.inviteCard,
+            styles.heroCard,
             { backgroundColor: ui.card, borderColor: ui.border },
             shadow,
           ]}
         >
-          <View
-            style={[
-              styles.circleIcon,
-              { backgroundColor: ui.iconBg || ui.input },
-            ]}
-          >
-            <Ionicons
-              name="mail-unread-outline"
-              size={21}
-              color={ui.iconColor || GREEN}
-            />
+          <View style={styles.heroIcon}>
+            <Ionicons name="people-outline" size={24} color="#063B2B" />
           </View>
 
           <View style={{ flex: 1 }}>
-            <Text style={[styles.cardTitle, { color: ui.text }]}>
-              Lời mời vào nhóm
+            <Text style={[styles.heroLabel, { color: ui.muted }]}>
+              Tổng quan nhóm
             </Text>
-            <Text style={[styles.cardSub, { color: ui.muted }]}>
-              Xem các lời mời đang chờ xác nhận
+            <Text style={[styles.heroValue, { color: ui.text }]}>
+              {groups.length} nhóm đang tham gia
             </Text>
-          </View>
 
-          <Ionicons name="chevron-forward" size={18} color={ui.muted} />
-        </Pressable>
+            <View style={styles.heroStats}>
+              <View
+                style={[
+                  styles.statChip,
+                  { backgroundColor: "rgba(78,236,165,0.16)" },
+                ]}
+              >
+                <Text style={[styles.statText, { color: ui.text }]}>
+                  Owner {ownerCount}
+                </Text>
+              </View>
+
+              <View style={[styles.statChip, { backgroundColor: ui.input }]}>
+                <Text style={[styles.statText, { color: ui.text }]}>
+                  Member {memberCount}
+                </Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        <Text style={[commonStyles.sectionTitle, { color: ui.text }]}>
+          Danh sách nhóm
+        </Text>
 
         {loading ? (
           <View style={styles.center}>
-            <ActivityIndicator color={ui.iconColor || GREEN} />
+            <ActivityIndicator color={GREEN} />
             <Text style={[styles.loadingText, { color: ui.muted }]}>
               Đang tải nhóm...
             </Text>
@@ -168,20 +197,17 @@ export default function GroupListScreen() {
         ) : (
           <FlatList
             data={groups}
-            keyExtractor={(item) => String(item.id)}
+            keyExtractor={(item: any) => String(item.id || item.groupId)}
             showsVerticalScrollIndicator={false}
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}
-                onRefresh={() => {
-                  setRefreshing(true);
-                  load();
-                }}
+                onRefresh={onRefresh}
+                tintColor={GREEN}
               />
             }
             contentContainerStyle={{
-              paddingTop: 6,
-              paddingBottom: insets.bottom + 90,
+              paddingBottom: insets.bottom + 92,
               flexGrow: groups.length === 0 ? 1 : undefined,
             }}
             ListEmptyComponent={
@@ -189,120 +215,141 @@ export default function GroupListScreen() {
                 <View
                   style={[
                     styles.emptyIcon,
-                    { backgroundColor: ui.card },
+                    { backgroundColor: ui.card, borderColor: ui.border },
                     shadow,
                   ]}
                 >
                   <Ionicons
                     name="people-circle-outline"
                     size={58}
-                    color={ui.iconColor || GREEN}
+                    color={GREEN}
                   />
                 </View>
+
                 <Text style={[styles.emptyTitle, { color: ui.text }]}>
                   Chưa có nhóm nào
                 </Text>
+
                 <Text style={[styles.emptyDesc, { color: ui.muted }]}>
-                  Tạo nhóm để cùng quản lý ví chung, giao dịch, ngân sách và
-                  chat với thành viên.
+                  Tạo nhóm đầu tiên để quản lý ví chung, ngân sách, quỹ đóng góp
+                  và chat nhóm.
                 </Text>
+
                 <Pressable
                   onPress={onCreate}
                   style={[
                     commonStyles.primaryBtn,
-                    styles.emptyBtn,
-                    { backgroundColor: ui.accent || GREEN },
+                    {
+                      marginTop: 18,
+                      paddingHorizontal: 22,
+                      backgroundColor: GREEN,
+                    },
                   ]}
                 >
-                  <Text style={commonStyles.primaryBtnText}>
-                    Tạo nhóm đầu tiên
-                  </Text>
+                  <Ionicons name="add" size={18} color="#063B2B" />
+                  <Text style={commonStyles.primaryBtnText}>Tạo nhóm mới</Text>
                 </Pressable>
               </View>
             }
-            renderItem={({ item }) => (
-              <Pressable
-                onPress={() =>
-                  nav.navigate("GroupDetail", { groupId: item.id })
-                }
-                style={({ pressed }) => [
-                  styles.groupCard,
-                  {
-                    backgroundColor: ui.card,
-                    borderColor: ui.border,
-                    opacity: pressed ? 0.92 : 1,
-                  },
-                  shadow,
-                ]}
-              >
-                <View
-                  style={[
-                    styles.circleIcon,
-                    { backgroundColor: ui.iconBg || ui.input },
+            renderItem={({ item }: { item: any }) => {
+              const groupId = Number(item.id || item.groupId);
+              const name = getGroupName(item);
+              const desc = getGroupDescription(item);
+              const role = getRole(item);
+              const count = getMemberCount(item);
+
+              return (
+                <Pressable
+                  onPress={() => nav.navigate("GroupDetail", { groupId })}
+                  style={({ pressed }) => [
+                    styles.groupCard,
+                    {
+                      backgroundColor: ui.card,
+                      borderColor:
+                        role === "owner" ? "rgba(78,236,165,0.42)" : ui.border,
+                      opacity: pressed ? 0.92 : 1,
+                    },
+                    shadow,
                   ]}
                 >
-                  <Ionicons
-                    name="home-outline"
-                    size={21}
-                    color={ui.iconColor || GREEN}
-                  />
-                </View>
-
-                <View style={{ flex: 1 }}>
                   <View style={styles.cardTop}>
-                    <Text
-                      style={[styles.cardTitle, { color: ui.text }]}
-                      numberOfLines={1}
-                    >
-                      {item.name}
-                    </Text>
-                    <View
-                      style={[
-                        styles.rolePill,
-                        {
-                          backgroundColor:
-                            item.myRole === "owner"
-                              ? "rgba(78,236,165,0.28)"
-                              : ui.input,
-                        },
-                      ]}
-                    >
+                    <FinAvatar
+                      uri={item.avatarUrl || item.groupAvatarUrl}
+                      name={name}
+                      size={52}
+                      bg="rgba(78,236,165,0.16)"
+                      textColor={GREEN}
+                      borderColor={role === "owner" ? GREEN : ui.border}
+                    />
+
+                    <View style={{ flex: 1 }}>
+                      <View style={styles.nameRow}>
+                        <Text
+                          style={[styles.groupName, { color: ui.text }]}
+                          numberOfLines={1}
+                        >
+                          {name}
+                        </Text>
+
+                        <View
+                          style={[
+                            styles.rolePill,
+                            {
+                              backgroundColor:
+                                role === "owner"
+                                  ? "rgba(78,236,165,0.18)"
+                                  : ui.input,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.roleText,
+                              { color: role === "owner" ? GREEN : ui.muted },
+                            ]}
+                          >
+                            {role}
+                          </Text>
+                        </View>
+                      </View>
+
                       <Text
-                        style={[
-                          styles.roleText,
-                          {
-                            color:
-                              item.myRole === "owner" ? "#047857" : ui.muted,
-                          },
-                        ]}
+                        style={[styles.groupDesc, { color: ui.muted }]}
+                        numberOfLines={2}
                       >
-                        {item.myRole === "owner" ? "Owner" : "Member"}
+                        {desc}
+                      </Text>
+                    </View>
+
+                    <Ionicons
+                      name="chevron-forward"
+                      size={18}
+                      color={ui.muted}
+                    />
+                  </View>
+
+                  <View style={styles.cardBottom}>
+                    <View
+                      style={[styles.infoChip, { backgroundColor: ui.input }]}
+                    >
+                      <Ionicons name="people-outline" size={13} color={GREEN} />
+                      <Text style={[styles.infoText, { color: ui.text }]}>
+                        {count} thành viên
+                      </Text>
+                    </View>
+
+                    <View
+                      style={[styles.infoChip, { backgroundColor: ui.input }]}
+                    >
+                      <Ionicons name="wallet-outline" size={13} color={GREEN} />
+                      <Text style={[styles.infoText, { color: ui.text }]}>
+                        Group finance
                       </Text>
                     </View>
                   </View>
-
-                  <Text
-                    style={[styles.cardSub, { color: ui.muted }]}
-                    numberOfLines={2}
-                  >
-                    {item.description || "Nhóm quản lý chi tiêu chung"}
-                  </Text>
-
-                  <View style={styles.metaRow}>
-                    <Ionicons
-                      name="people-outline"
-                      size={14}
-                      color={ui.muted}
-                    />
-                    <Text style={[styles.metaText, { color: ui.muted }]}>
-                      {item.memberCount ?? 1} thành viên
-                    </Text>
-                  </View>
-                </View>
-
-                <Ionicons name="chevron-forward" size={18} color={ui.muted} />
-              </Pressable>
-            )}
+                </Pressable>
+              );
+            }}
           />
         )}
       </View>
@@ -312,93 +359,38 @@ export default function GroupListScreen() {
 
 const styles = StyleSheet.create({
   headerRow: {
-    marginTop: 10,
+    marginTop: 12,
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: 12,
   },
-  addBtn: {
-    height: 38,
-    borderRadius: 18,
-    paddingHorizontal: 14,
-    backgroundColor: "#0F766E",
-    alignItems: "center",
-    justifyContent: "center",
-    flexDirection: "row",
-    gap: 6,
-  },
-  addBtnText: {
+  eyebrow: {
     fontFamily: "Faustina_700Bold",
-    color: "#FFFFFF",
-    fontSize: 13.5,
+    fontSize: 11,
+    letterSpacing: 1.4,
   },
-  inviteCard: {
-    marginTop: 14,
-    borderRadius: 18,
-    padding: 12,
-    borderWidth: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  groupCard: {
-    marginTop: 10,
-    borderRadius: 18,
-    padding: 12,
-    borderWidth: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  circleIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "rgba(15,23,42,0.06)",
-  },
-  cardTop: { flexDirection: "row", alignItems: "center", gap: 8 },
-  cardTitle: { flex: 1, fontFamily: "Faustina_700Bold", fontSize: 14.5 },
-  cardSub: {
+  title: {
     marginTop: 3,
-    fontFamily: "Faustina_400Regular",
-    fontSize: 12.5,
-    lineHeight: 17,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 27,
+    letterSpacing: -0.5,
   },
-  rolePill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999 },
-  roleText: { fontFamily: "Faustina_700Bold", fontSize: 10.5 },
-  metaRow: { marginTop: 8, flexDirection: "row", alignItems: "center", gap: 5 },
-  metaText: { fontFamily: "Faustina_500Medium", fontSize: 12 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  loadingText: { marginTop: 10, fontFamily: "Faustina_500Medium" },
-  emptyWrap: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 20,
-  },
-  emptyIcon: {
-    width: 86,
-    height: 86,
-    borderRadius: 28,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  emptyTitle: { marginTop: 16, fontFamily: "Faustina_700Bold", fontSize: 20 },
-  emptyDesc: {
-    marginTop: 8,
+  subtitle: {
+    marginTop: 5,
     fontFamily: "Faustina_400Regular",
     fontSize: 13,
-    lineHeight: 19,
-    textAlign: "center",
+    lineHeight: 18,
   },
-  emptyBtn: { marginTop: 18, width: 170, backgroundColor: GREEN },
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingTop: 4,
+  },
   bellBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 39,
+    height: 39,
+    borderRadius: 19.5,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -418,11 +410,157 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: "#FFFFFF",
   },
-
   badgeText: {
     fontFamily: "Faustina_700Bold",
     fontSize: 10,
     color: "#FFFFFF",
     lineHeight: 12,
+  },
+  addBtn: {
+    height: 39,
+    borderRadius: 19.5,
+    paddingHorizontal: 12,
+    backgroundColor: GREEN,
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    gap: 5,
+  },
+  addBtnText: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 12.5,
+    color: "#063B2B",
+  },
+  heroCard: {
+    marginTop: 18,
+    borderRadius: 26,
+    borderWidth: 1,
+    padding: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+  },
+  heroIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 20,
+    backgroundColor: GREEN,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroLabel: {
+    fontFamily: "Faustina_500Medium",
+    fontSize: 12.5,
+  },
+  heroValue: {
+    marginTop: 3,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 19,
+  },
+  heroStats: {
+    marginTop: 9,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 7,
+  },
+  statChip: {
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  statText: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 11,
+  },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  loadingText: {
+    marginTop: 10,
+    fontFamily: "Faustina_500Medium",
+    fontSize: 13,
+  },
+  groupCard: {
+    marginBottom: 11,
+    borderRadius: 24,
+    borderWidth: 1,
+    padding: 14,
+  },
+  cardTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  groupName: {
+    flex: 1,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 16,
+  },
+  groupDesc: {
+    marginTop: 4,
+    fontFamily: "Faustina_400Regular",
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  rolePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  roleText: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 10.5,
+    textTransform: "capitalize",
+  },
+  cardBottom: {
+    marginTop: 13,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  infoChip: {
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  infoText: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 11,
+  },
+  emptyWrap: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+  },
+  emptyIcon: {
+    width: 92,
+    height: 92,
+    borderRadius: 32,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyTitle: {
+    marginTop: 16,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 21,
+  },
+  emptyDesc: {
+    marginTop: 8,
+    fontFamily: "Faustina_400Regular",
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: "center",
   },
 });

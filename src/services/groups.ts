@@ -17,14 +17,16 @@ export type FamilyGroup = {
 
 export type GroupMember = {
   id: number;
-  groupId: number;
+  groupId?: number;
   userId: string;
-  userName?: string;
-  email?: string;
-  avatarUrl?: string | null;
+  role: "owner" | "member";
   nickname?: string | null;
-  role: GroupRole;
+  userName?: string | null;
+  fullName?: string | null;
+  email?: string | null;
+  avatarUrl?: string | null;
   joinedAt?: string;
+  createdAt?: string;
 };
 
 export type GroupInvitation = {
@@ -151,4 +153,14 @@ export async function cancelGroupInvitation(
     `/api/groups/${groupId}/invitations/${invitationId}/cancel`,
   );
   return res.data;
+}
+export async function updateMyGroupNickname(
+  groupId: number,
+  payload: { nickname: string },
+) {
+  const res = await api.patch(
+    `/api/groups/${groupId}/members/me/nickname`,
+    payload,
+  );
+  return res.data?.data ?? res.data;
 }

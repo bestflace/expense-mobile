@@ -1,29 +1,20 @@
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+// src/screens/SettingsScreen.tsx
+import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Animated,
+  Alert,
   Image,
-  Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
   View,
-  Easing,
-  Alert,
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import * as SecureStore from "expo-secure-store";
 import Toast from "react-native-toast-message";
-import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect } from "@react-navigation/native";
 
 import { useTheme } from "../theme/ThemeContext";
@@ -33,27 +24,44 @@ import {
   fetchMySettings,
   updateMySettings,
   Settings,
-  AppLocale,
 } from "../services/settings";
 
-const QUOTE = "Chưa có tiểu sử cá nhân. Hãy cập nhật ngay!";
+const GREEN = "#4EECA5";
+const RED = "#EF4444";
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL || "";
 
-type Props = {
-  navigation: any;
-};
+type Ui = ReturnType<typeof getPalette>;
 
-const pickName = (me?: Me | null) =>
-  (me as any)?.user_name || (me as any)?.fullName || "BestFlace";
-const pickEmail = (me?: Me | null) => (me as any)?.email || "";
-const pickPhone = (me?: Me | null) =>
-  (me as any)?.phone || (me as any)?.phoneNumber || "";
-const pickBio = (me?: Me | null) => (me as any)?.bio || "";
-const pickAvatar = (me?: any) => me?.avatar_url ?? me?.avatarUrl ?? "";
-
-function softText(s: string) {
-  return (s || "").trim();
+function getPalette(isDark: boolean) {
+  return isDark
+    ? {
+        bg: "#020617",
+        card: "rgba(15,23,42,0.96)",
+        input: "rgba(30,41,59,0.92)",
+        text: "rgba(248,250,252,0.98)",
+        muted: "rgba(148,163,184,0.86)",
+        border: "rgba(148,163,184,0.25)",
+        subtle: "rgba(148,163,184,0.55)",
+      }
+    : {
+        bg: "#F3F6F5",
+        card: "#FFFFFF",
+        input: "#EEF3F1",
+        text: "#0F172A",
+        muted: "rgba(15,23,42,0.58)",
+        border: "rgba(15,23,42,0.08)",
+        subtle: "rgba(15,23,42,0.36)",
+      };
 }
+
+const pickName = (me?: any) =>
+  me?.user_name || me?.fullName || me?.name || "BudgetF User";
+const pickEmail = (me?: any) => me?.email || "";
+const pickPhone = (me?: any) => me?.phone || me?.phoneNumber || "";
+const pickBio = (me?: any) =>
+  me?.bio || "Quản lý tài chính thông minh hơn mỗi ngày.";
+const pickAvatar = (me?: any) =>
+  me?.avatar_url ?? me?.avatarUrl ?? me?.avatar ?? "";
 
 function normalizeAvatarUri(uri?: string) {
   if (!uri) return "";
@@ -62,334 +70,43 @@ function normalizeAvatarUri(uri?: string) {
   return uri;
 }
 
-function Avatar({ uri, size = 64 }: { uri?: string; size?: number }) {
-  const u = normalizeAvatarUri(uri);
-  const [broken, setBroken] = React.useState(false);
-
-  const valid = !!u && !broken;
-
+function initials(name?: string) {
+  const s = String(name || "BF").trim();
   return (
-    <View
-      style={[
-        styles.avatarWrap,
-        { width: size, height: size, borderRadius: size / 2 },
-      ]}
-    >
-      {valid ? (
-        <Image
-          source={{ uri: u }}
-          style={{ width: size, height: size, borderRadius: size / 2 }}
-          onError={(e) => {
-            console.log("Avatar load error:", u, e.nativeEvent);
-            setBroken(true);
-          }}
-        />
-      ) : (
-        <View
-          style={[
-            styles.avatarFallback,
-            { width: size, height: size, borderRadius: size / 2 },
-          ]}
-        >
-          <Text style={styles.avatarFallbackText}>BF</Text>
-        </View>
-      )}
-    </View>
+    s
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((x) => x[0]?.toUpperCase())
+      .join("") || "BF"
   );
 }
 
-// ───────────────── ActionTile (tile nhỏ trong grid) ─────────────────
-function ActionTile({
-  icon,
-  iconLib = "mci",
-  label,
-  onPress,
-  danger = false,
-  tone = "emerald",
-}: {
-  icon: string;
-  iconLib?: "ion" | "mci";
-  label: string;
-  onPress: () => void;
-  danger?: boolean;
-  tone?: "emerald" | "indigo" | "amber" | "slate" | "rose";
-}) {
-  const { mode } = useTheme();
+export default function SettingsScreen({ navigation }: { navigation: any }) {
+  const { mode, setMode } = useTheme();
   const isDark = mode === "dark";
+  const ui = useMemo(() => getPalette(isDark), [isDark]);
+  const shadow = isDark ? styles.darkShadow : styles.shadow;
 
-  // nền tile
-  const baseBg = isDark ? "rgba(15,23,42,0.98)" : "#FFFFFF";
-  const baseBorder = isDark ? "rgba(148,163,184,0.45)" : "rgba(15,23,42,0.06)";
-
-  // màu bubble icon
-  let toneBg: string;
-  let toneFg: string;
-
-  if (isDark) {
-    // 🎨 dark mode: icon sáng, bubble hơi nhạt
-    switch (tone) {
-      case "indigo":
-        toneBg = "rgba(129,140,248,0.24)";
-        toneFg = "#E0E7FF";
-        break;
-      case "amber":
-        toneBg = "rgba(251,191,36,0.22)";
-        toneFg = "#FDE68A";
-        break;
-      case "slate":
-        toneBg = "rgba(148,163,184,0.26)";
-        toneFg = "#E5E7EB"; // ✨ fix: icon xám sáng
-        break;
-      case "rose":
-        toneBg = "rgba(248,113,113,0.22)";
-        toneFg = "#FCA5A5";
-        break;
-      default: // emerald
-        toneBg = "rgba(52,211,153,0.24)";
-        toneFg = "#A7F3D0";
-        break;
-    }
-  } else {
-    // light mode giữ nguyên như cũ
-    toneBg =
-      tone === "indigo"
-        ? "rgba(79,70,229,0.12)"
-        : tone === "amber"
-          ? "rgba(217,119,6,0.14)"
-          : tone === "slate"
-            ? "rgba(15,23,42,0.08)"
-            : tone === "rose"
-              ? "rgba(244,63,94,0.14)"
-              : "rgba(52,211,153,0.16)";
-
-    toneFg =
-      tone === "indigo"
-        ? "#3730A3"
-        : tone === "amber"
-          ? "#92400E"
-          : tone === "slate"
-            ? "#0F172A"
-            : tone === "rose"
-              ? "#BE123C"
-              : "#065F46";
-  }
-
-  const chevronColor = danger
-    ? isDark
-      ? "rgba(248,113,113,0.9)"
-      : "rgba(185,28,28,0.6)"
-    : isDark
-      ? "rgba(148,163,184,0.9)"
-      : "rgba(15,23,42,0.35)";
-
-  const textColor = isDark ? "#E5E7EB" : "#0F172A";
-
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.tile,
-        {
-          backgroundColor: baseBg,
-          borderColor: danger
-            ? isDark
-              ? "rgba(248,113,113,0.7)"
-              : "rgba(239,68,68,0.22)"
-            : baseBorder,
-        },
-        pressed && { transform: [{ scale: 0.985 }], opacity: 0.92 },
-      ]}
-    >
-      <View
-        style={[
-          styles.tileIcon,
-          {
-            backgroundColor: danger ? "rgba(239,68,68,0.14)" : toneBg,
-          },
-        ]}
-      >
-        {iconLib === "ion" ? (
-          <Ionicons
-            name={icon as any}
-            size={18}
-            color={danger ? "#FCA5A5" : toneFg}
-          />
-        ) : (
-          <MaterialCommunityIcons
-            name={icon as any}
-            size={18}
-            color={danger ? "#FCA5A5" : toneFg}
-          />
-        )}
-      </View>
-
-      <Text
-        style={[
-          styles.tileText,
-          { color: textColor },
-          danger && { color: "#F97373" },
-        ]}
-        numberOfLines={2}
-      >
-        {label}
-      </Text>
-
-      <Ionicons name="chevron-forward" size={16} color={chevronColor} />
-    </Pressable>
-  );
-}
-
-// ───────────────── Bottom Sheet (UI & language) ─────────────────
-function Sheet({
-  visible,
-  title,
-  onClose,
-  children,
-}: {
-  visible: boolean;
-  title: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  const { mode } = useTheme();
-  const isDark = mode === "dark";
-
-  const a = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (!visible) return;
-    a.setValue(0);
-    Animated.timing(a, {
-      toValue: 1,
-      duration: 220,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-  }, [visible, a]);
-
-  if (!visible) return null;
-
-  const translateY = a.interpolate({
-    inputRange: [0, 1],
-    outputRange: [320, 0],
-  });
-
-  const sheetBg = isDark ? "#020617" : "#FFFFFF";
-  const borderColor = isDark ? "rgba(148,163,184,0.4)" : "rgba(15,23,42,0.06)";
-  const titleColor = isDark ? "#E5E7EB" : "#0F172A";
-  const closeColor = isDark ? "#E5E7EB" : "#0F172A";
-
-  return (
-    <View style={styles.sheetOverlay}>
-      <Pressable style={styles.sheetBackdrop} onPress={onClose} />
-      <Animated.View
-        style={[
-          styles.sheet,
-          {
-            transform: [{ translateY }],
-            backgroundColor: sheetBg,
-            borderColor,
-          },
-        ]}
-      >
-        <View style={styles.sheetHeader}>
-          <Text style={[styles.sheetTitle, { color: titleColor }]}>
-            {title}
-          </Text>
-          <Pressable onPress={onClose} hitSlop={10}>
-            <Ionicons name="close" size={22} color={closeColor} />
-          </Pressable>
-        </View>
-        {children}
-      </Animated.View>
-    </View>
-  );
-}
-
-// ───────────────── Main SettingsScreen ─────────────────
-export default function SettingsScreen({ navigation }: Props) {
   const [loading, setLoading] = useState(true);
   const [me, setMe] = useState<Me | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
 
-  const { mode, setMode } = useTheme();
-  const isDark = mode === "dark";
-
-  const palette = useMemo(
-    () => ({
-      bg: isDark ? "#020617" : "#F8FAFC",
-      card: isDark ? "rgba(15,23,42,0.96)" : "#FFFFFF",
-      softCard: isDark ? "rgba(15,23,42,0.9)" : "#FFFFFF",
-      text: isDark ? "#E5E7EB" : "#0F172A",
-      muted: isDark ? "#94A3B8" : "#64748B",
-      stroke: isDark ? "rgba(148,163,184,0.4)" : "rgba(15,23,42,0.06)",
-      divider: isDark ? "rgba(30,41,59,1)" : "rgba(226,232,240,0.9)",
-      footer: isDark ? "#64748B" : "#475569",
-    }),
-    [isDark],
-  );
-
-  const [langSheet, setLangSheet] = useState(false);
-  const [uiSheet, setUiSheet] = useState(false);
-
-  const fade = useRef(new Animated.Value(0)).current;
-  const rise = useRef(new Animated.Value(10)).current;
-  const cardPop = useRef(new Animated.Value(0)).current;
-  const tilesIn = useRef(new Animated.Value(0)).current;
-
-  const animateIn = useCallback(() => {
-    fade.setValue(0);
-    rise.setValue(10);
-    cardPop.setValue(0);
-    tilesIn.setValue(0);
-
-    Animated.parallel([
-      Animated.timing(fade, {
-        toValue: 1,
-        duration: 360,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(rise, {
-        toValue: 0,
-        duration: 360,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.spring(cardPop, {
-        toValue: 1,
-        damping: 12,
-        stiffness: 160,
-        mass: 0.9,
-        useNativeDriver: true,
-      }),
-      Animated.timing(tilesIn, {
-        toValue: 1,
-        duration: 420,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [fade, rise, cardPop, tilesIn]);
-
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const [meRes, stRes] = await Promise.all([fetchMe(), fetchMySettings()]);
-      setMe(meRes);
-      setSettings(stRes);
-
-      // Đồng bộ theme với settings backend
-      if (stRes?.darkMode != null) {
-        setMode(stRes.darkMode ? "dark" : "light");
-      }
-    } catch (e) {
+      const [u, st] = await Promise.all([
+        fetchMe().catch(() => null),
+        fetchMySettings().catch(() => null),
+      ]);
+      setMe(u);
+      if (st) setSettings(st);
+      if (st?.darkMode != null) setMode(st.darkMode ? "dark" : "light");
+    } catch {
       Toast.show({ type: "error", text1: "Không tải được cài đặt" });
     } finally {
       setLoading(false);
-      animateIn();
     }
-  }, [animateIn, setMode]);
+  }, [setMode]);
 
   useFocusEffect(
     useCallback(() => {
@@ -397,672 +114,528 @@ export default function SettingsScreen({ navigation }: Props) {
     }, [load]),
   );
 
-  const userName = useMemo(() => pickName(me), [me]);
-  const email = useMemo(() => pickEmail(me), [me]);
-  const phone = useMemo(() => pickPhone(me), [me]);
-  const bio = useMemo(() => pickBio(me), [me]);
-  const avatarUrl = useMemo(() => pickAvatar(me), [me]);
+  const saveSettings = async (patch: Partial<Settings>) => {
+    if (typeof patch.darkMode === "boolean")
+      setMode(patch.darkMode ? "dark" : "light");
 
-  const locale = settings?.locale ?? "vi-VN";
-  const darkMode = settings?.darkMode ?? false;
-  const localeLabel = locale === "vi-VN" ? "Tiếng Việt" : "English";
+    const next = {
+      ...(settings ?? {
+        darkMode: isDark,
+        locale: "vi-VN",
+        timezone: "Asia/Ho_Chi_Minh",
+      }),
+      ...patch,
+    } as Settings;
 
-  const saveSettings = useCallback(
-    async (patch: Partial<Settings>) => {
-      // Nếu patch có darkMode thì update ThemeContext ngay
-      if (typeof patch.darkMode === "boolean") {
-        setMode(patch.darkMode ? "dark" : "light");
-      }
+    setSettings(next);
 
-      setSettings((prev) => ({
-        ...(prev ?? {
-          darkMode: false,
-          locale: "vi-VN",
-          timezone: "Asia/Ho_Chi_Minh",
-        }),
-        ...patch,
-      }));
+    try {
+      const updated = await updateMySettings(patch);
+      setSettings(updated);
+    } catch {
+      Toast.show({ type: "error", text1: "Không lưu được cài đặt" });
+      load();
+    }
+  };
 
-      try {
-        const updated = await updateMySettings(patch);
-        setSettings(updated);
-      } catch (e) {
-        Toast.show({ type: "error", text1: "Không lưu được cài đặt" });
-        load();
-      }
-    },
-    [load, setMode],
-  );
-
-  const go = useCallback(
-    (routeName: string) => navigation.navigate(routeName),
-    [navigation],
-  );
-
-  const doLogout = useCallback(async () => {
+  const logout = async () => {
     await SecureStore.deleteItemAsync(TOKEN_KEY);
 
     const rootNav = navigation.getParent()?.getParent();
-
     if (rootNav) {
-      rootNav.reset({
-        index: 0,
-        routes: [{ name: "Auth" as never }],
-      });
+      rootNav.reset({ index: 0, routes: [{ name: "Auth" as never }] });
     } else {
-      navigation.reset({
-        index: 0,
-        routes: [{ name: "Auth" as never }],
-      });
+      navigation.reset({ index: 0, routes: [{ name: "Auth" as never }] });
     }
 
     Toast.show({ type: "success", text1: "Đã đăng xuất" });
-  }, [navigation]);
+  };
 
-  const confirmLogout = useCallback(() => {
-    Alert.alert("Đăng xuất?", "Bạn có chắc chắn muốn đăng xuất khỏi BudgetF?", [
+  const confirmLogout = () => {
+    Alert.alert("Đăng xuất?", "Bạn có chắc muốn đăng xuất khỏi BudgetF?", [
       { text: "Hủy", style: "cancel" },
-      {
-        text: "Đăng xuất",
-        style: "destructive",
-        onPress: () => {
-          doLogout();
-        },
-      },
+      { text: "Đăng xuất", style: "destructive", onPress: logout },
     ]);
-  }, [doLogout]);
+  };
 
-  const tilesTranslate = tilesIn.interpolate({
-    inputRange: [0, 1],
-    outputRange: [12, 0],
-  });
-
-  if (loading) {
-    return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: palette.bg }]}>
-        <View style={[styles.center, { flex: 1 }]}>
-          <ActivityIndicator size="large" />
-          <Text style={[styles.loadingText, { color: palette.muted }]}>
-            Đang tải cài đặt...
-          </Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
+  const userName = pickName(me);
+  const email = pickEmail(me);
+  const avatar = normalizeAvatarUri(pickAvatar(me));
+  const darkMode = settings?.darkMode ?? isDark;
+  const locale = settings?.locale ?? "vi-VN";
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: palette.bg }]}>
-      <View style={[styles.page, { backgroundColor: palette.bg }]}>
-        <ScrollView
-          contentContainerStyle={styles.container}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* Header */}
-          <View style={styles.headerRow}>
-            <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text style={[styles.title, { color: palette.text }]}>
-                Cài đặt
-              </Text>
-              <Text style={[styles.subTitle, { color: palette.muted }]}>
-                Quản lý tài khoản và tuỳ chỉnh ứng dụng
-              </Text>
+    <View style={[styles.root, { backgroundColor: ui.bg }]}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 56,
+          paddingBottom: 92,
+        }}
+      >
+        <View style={styles.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, { color: ui.text }]}>Cài đặt</Text>
+            <Text style={[styles.subtitle, { color: ui.muted }]}>
+              Tài khoản, giao diện và bảo mật.
+            </Text>
+          </View>
+
+          <Pressable
+            onPress={() => navigation.navigate("UpdateProfile")}
+            style={[styles.editBtn, { backgroundColor: GREEN }]}
+          >
+            <Ionicons name="create-outline" size={18} color="#063B2B" />
+          </Pressable>
+        </View>
+
+        {loading ? (
+          <View style={styles.loading}>
+            <ActivityIndicator color={GREEN} />
+            <Text style={[styles.loadingText, { color: ui.muted }]}>
+              Đang tải cài đặt...
+            </Text>
+          </View>
+        ) : (
+          <>
+            <LinearGradient
+              colors={["#4EECA5", "#22C55E", "#0F766E"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={[styles.profileHero, shadow]}
+            >
+              <View style={styles.avatar}>
+                {avatar ? (
+                  <Image source={{ uri: avatar }} style={styles.avatarImg} />
+                ) : (
+                  <Text style={styles.avatarText}>{initials(userName)}</Text>
+                )}
+              </View>
+
+              <View style={{ flex: 1 }}>
+                <Text style={styles.profileName} numberOfLines={1}>
+                  {userName}
+                </Text>
+                <Text style={styles.profileEmail} numberOfLines={1}>
+                  {email}
+                </Text>
+                <Text style={styles.profileBio} numberOfLines={2}>
+                  {pickBio(me)}
+                </Text>
+              </View>
+            </LinearGradient>
+
+            <View style={styles.quickGrid}>
+              <QuickTile
+                icon="wallet-outline"
+                label="Ngân sách"
+                onPress={() => navigation.navigate("BudgetMonth")}
+                ui={ui}
+                shadow={shadow}
+                color={GREEN}
+              />
+              <QuickTile
+                icon="card-outline"
+                label="Ví của tôi"
+                onPress={() => navigation.navigate("WalletManager")}
+                ui={ui}
+                shadow={shadow}
+                color="#38BDF8"
+              />
+              <QuickTile
+                icon="person-outline"
+                label="Hồ sơ"
+                onPress={() => navigation.navigate("UpdateProfile")}
+                ui={ui}
+                shadow={shadow}
+                color="#A78BFA"
+              />
+              <QuickTile
+                icon="lock-closed-outline"
+                label="Mật khẩu"
+                onPress={() => navigation.navigate("ChangePassword")}
+                ui={ui}
+                shadow={shadow}
+                color="#F59E0B"
+              />
+            </View>
+
+            <Text style={[styles.sectionTitle, { color: ui.text }]}>
+              Trải nghiệm
+            </Text>
+
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: ui.card, borderColor: ui.border },
+                shadow,
+              ]}
+            >
+              <SettingRow
+                icon="moon-outline"
+                title="Chế độ tối"
+                desc="Đổi giao diện sáng/tối cho toàn bộ ứng dụng."
+                value={darkMode}
+                onValueChange={(v) => saveSettings({ darkMode: v })}
+                ui={ui}
+                isDark={isDark}
+              />
+
+              <Pressable
+                onPress={() =>
+                  saveSettings({
+                    locale: locale === "vi-VN" ? "en-US" : "vi-VN",
+                  } as any)
+                }
+                style={[styles.linkRow, { borderTopColor: ui.border }]}
+              >
+                <View
+                  style={[
+                    styles.settingIcon,
+                    { backgroundColor: "rgba(78,236,165,0.16)" },
+                  ]}
+                >
+                  <Ionicons name="language-outline" size={18} color={GREEN} />
+                </View>
+
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.rowTitle, { color: ui.text }]}>
+                    Ngôn ngữ
+                  </Text>
+                  <Text style={[styles.rowDesc, { color: ui.muted }]}>
+                    {locale === "vi-VN" ? "Tiếng Việt" : "English"}
+                  </Text>
+                </View>
+
+                <Ionicons name="chevron-forward" size={18} color={ui.muted} />
+              </Pressable>
+            </View>
+
+            <Text style={[styles.sectionTitle, { color: ui.text }]}>
+              Tài khoản
+            </Text>
+
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: ui.card, borderColor: ui.border },
+                shadow,
+              ]}
+            >
+              <MenuRow
+                icon="shield-checkmark-outline"
+                title="Quyền riêng tư"
+                desc="Điều khoản và bảo mật tài khoản"
+                onPress={() => navigation.navigate("Privacy")}
+                ui={ui}
+                color="#38BDF8"
+              />
+              <MenuRow
+                icon="call-outline"
+                title="Số điện thoại"
+                desc={pickPhone(me) || "Chưa cập nhật"}
+                onPress={() => navigation.navigate("UpdateProfile")}
+                ui={ui}
+                color={GREEN}
+              />
+              <MenuRow
+                icon="trash-outline"
+                title="Thùng rác giao dịch"
+                desc="Xem và khôi phục giao dịch đã xóa"
+                onPress={() =>
+                  navigation.navigate(
+                    "HomeTab" as never,
+                    { screen: "TransactionTrash" } as never,
+                  )
+                }
+                ui={ui}
+                color="#F59E0B"
+              />
             </View>
 
             <Pressable
-              onPress={() => go("UpdateProfile")}
-              style={({ pressed }) => [
-                styles.editBtn,
-                pressed && {
-                  transform: [{ scale: 0.985 }],
-                  opacity: 0.92,
+              onPress={confirmLogout}
+              style={[
+                styles.logoutBtn,
+                {
+                  backgroundColor: "rgba(239,68,68,0.13)",
+                  borderColor: "rgba(239,68,68,0.28)",
                 },
               ]}
             >
-              <Text style={styles.editBtnText}>Sửa thông tin</Text>
+              <MaterialCommunityIcons name="logout" size={20} color={RED} />
+              <Text style={styles.logoutText}>Đăng xuất</Text>
             </Pressable>
-          </View>
 
-          <Animated.View
-            style={{ opacity: fade, transform: [{ translateY: rise }] }}
-          >
-            {/* Profile card */}
-            <Animated.View
-              style={{
-                transform: [
-                  {
-                    scale: cardPop.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [0.98, 1],
-                    }),
-                  },
-                ],
-              }}
-            >
-              <View
-                style={[
-                  styles.profileCard,
-                  {
-                    backgroundColor: palette.card,
-                    borderColor: palette.stroke,
-                  },
-                ]}
-              >
-                <LinearGradient
-                  colors={["rgba(52,211,153,0.35)", "rgba(79,70,229,0.18)"]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.profileGlow}
-                />
-
-                <View style={styles.profileTop}>
-                  <Avatar uri={avatarUrl} size={70} />
-
-                  <View style={{ flex: 1, paddingLeft: 12, minWidth: 0 }}>
-                    <Text
-                      style={[styles.profileName, { color: palette.text }]}
-                      numberOfLines={1}
-                    >
-                      {userName}
-                    </Text>
-
-                    <Text
-                      style={[styles.profileLine, { color: palette.muted }]}
-                      numberOfLines={1}
-                    >
-                      {email || " "}
-                    </Text>
-
-                    <Text
-                      style={[styles.profileLine, { color: palette.muted }]}
-                      numberOfLines={1}
-                    >
-                      {phone || " "}
-                    </Text>
-                  </View>
-
-                  <Pressable
-                    onPress={() => go("UpdateProfile")}
-                    hitSlop={10}
-                    style={({ pressed }) => [
-                      styles.smallPill,
-                      pressed && {
-                        opacity: 0.9,
-                        transform: [{ scale: 0.98 }],
-                      },
-                    ]}
-                  >
-                    <Ionicons name="create-outline" size={16} color="#0F172A" />
-                  </Pressable>
-                </View>
-
-                <View
-                  style={[
-                    styles.profileDivider,
-                    { backgroundColor: palette.divider },
-                  ]}
-                />
-
-                <Text style={[styles.quoteText, { color: palette.muted }]}>
-                  {softText(bio) ? bio : QUOTE}
-                </Text>
-              </View>
-            </Animated.View>
-
-            <Text style={[styles.sectionHeader, { color: palette.text }]}>
-              Cài đặt tài khoản
+            <Text style={[styles.version, { color: ui.muted }]}>
+              BudgetF v1.0.0
             </Text>
+          </>
+        )}
+      </ScrollView>
+    </View>
+  );
+}
 
-            {/* Tiles grid */}
-            <Animated.View
-              style={{
-                opacity: tilesIn,
-                transform: [{ translateY: tilesTranslate }],
-              }}
-            >
-              <View style={styles.grid}>
-                <ActionTile
-                  icon="wallet-outline"
-                  iconLib="ion"
-                  label="Ngân sách tháng"
-                  onPress={() => go("BudgetMonth")}
-                  tone="emerald"
-                />
-                <ActionTile
-                  icon="wallet"
-                  iconLib="mci"
-                  label="Quản lý ví"
-                  onPress={() => go("WalletManager")}
-                  tone="indigo"
-                />
+function QuickTile({
+  icon,
+  label,
+  onPress,
+  ui,
+  shadow,
+  color,
+}: {
+  icon: any;
+  label: string;
+  onPress: () => void;
+  ui: Ui;
+  shadow: any;
+  color: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[
+        styles.quickTile,
+        { backgroundColor: ui.card, borderColor: ui.border },
+        shadow,
+      ]}
+    >
+      <View style={[styles.quickIcon, { backgroundColor: `${color}18` }]}>
+        <Ionicons name={icon} size={20} color={color} />
+      </View>
+      <Text style={[styles.quickLabel, { color: ui.text }]}>{label}</Text>
+    </Pressable>
+  );
+}
 
-                <ActionTile
-                  icon="color-palette-outline"
-                  iconLib="ion"
-                  label="Cài đặt giao diện"
-                  onPress={() => setUiSheet(true)}
-                  tone="amber"
-                />
-                <ActionTile
-                  icon="translate"
-                  iconLib="mci"
-                  label="Cài đặt ngôn ngữ"
-                  onPress={() => setLangSheet(true)}
-                  tone="slate"
-                />
-
-                <ActionTile
-                  icon="account-edit-outline"
-                  iconLib="mci"
-                  label="Thay đổi thông tin"
-                  onPress={() => go("UpdateProfile")}
-                  tone="emerald"
-                />
-                <ActionTile
-                  icon="lock-reset"
-                  iconLib="mci"
-                  label="Thay đổi mật khẩu"
-                  onPress={() => go("ChangePassword")}
-                  tone="slate"
-                />
-
-                <ActionTile
-                  icon="shield-lock-outline"
-                  iconLib="mci"
-                  label="Quyền riêng tư"
-                  onPress={() => go("Privacy")}
-                  tone="indigo"
-                />
-                <ActionTile
-                  icon="logout"
-                  iconLib="mci"
-                  label="Đăng xuất"
-                  onPress={confirmLogout}
-                  danger
-                  tone="rose"
-                />
-              </View>
-            </Animated.View>
-
-            <View style={styles.footer}>
-              <Text style={[styles.footerText, { color: palette.footer }]}>
-                BudgetF v1.0.0
-              </Text>
-              <Text style={[styles.footerText2, { color: palette.muted }]}>
-                © 2026 BudgetF. Bảo lưu mọi quyền.
-              </Text>
-            </View>
-          </Animated.View>
-        </ScrollView>
+function SettingRow({
+  icon,
+  title,
+  desc,
+  value,
+  onValueChange,
+  ui,
+  isDark,
+}: {
+  icon: any;
+  title: string;
+  desc: string;
+  value: boolean;
+  onValueChange: (v: boolean) => void;
+  ui: Ui;
+  isDark: boolean;
+}) {
+  return (
+    <View style={styles.settingRow}>
+      <View
+        style={[
+          styles.settingIcon,
+          { backgroundColor: "rgba(78,236,165,0.16)" },
+        ]}
+      >
+        <Ionicons name={icon} size={18} color={GREEN} />
       </View>
 
-      {/* UI Sheet */}
-      <Sheet
-        visible={uiSheet}
-        title="Cài đặt giao diện"
-        onClose={() => setUiSheet(false)}
-      >
-        <View style={[styles.sheetRow, { borderBottomColor: palette.divider }]}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.sheetRowTitle, { color: palette.text }]}>
-              Dark Mode
-            </Text>
-            <Text style={[styles.sheetRowSub, { color: palette.muted }]}>
-              Bật/tắt giao diện tối
-            </Text>
-          </View>
-          <Switch
-            value={mode === "dark"}
-            onValueChange={(v) => {
-              setMode(v ? "dark" : "light");
-              saveSettings({ darkMode: v });
-            }}
-            trackColor={{
-              false: "rgba(15,23,42,0.12)",
-              true: "rgba(52,211,153,0.5)",
-            }}
-            thumbColor={
-              Platform.OS === "android"
-                ? mode === "dark"
-                  ? "#34D399"
-                  : "#fff"
-                : undefined
-            }
-          />
-        </View>
-      </Sheet>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.rowTitle, { color: ui.text }]}>{title}</Text>
+        <Text style={[styles.rowDesc, { color: ui.muted }]}>{desc}</Text>
+      </View>
 
-      {/* Language Sheet */}
-      <Sheet
-        visible={langSheet}
-        title="Cài đặt ngôn ngữ"
-        onClose={() => setLangSheet(false)}
-      >
-        <Pressable
-          onPress={() => {
-            saveSettings({ locale: "vi-VN" as AppLocale });
-            setLangSheet(false);
-          }}
-          style={({ pressed }) => [
-            styles.langItem,
-            {
-              backgroundColor: isDark ? palette.card : "#FFFFFF",
-              borderColor: isDark ? palette.stroke : "rgba(226,232,240,0.95)",
-            },
-            locale === "vi-VN" && {
-              backgroundColor: isDark
-                ? "rgba(30,64,175,0.3)"
-                : "rgba(241,245,249,1)",
-            },
-            pressed && { opacity: 0.9 },
-          ]}
-        >
-          <Text
-            style={[
-              styles.langText,
-              {
-                color: isDark ? palette.text : "#334155",
-              },
-              locale === "vi-VN" && {
-                fontFamily: "Faustina_700Bold",
-              },
-            ]}
-          >
-            Tiếng Việt
-          </Text>
-          {locale === "vi-VN" && (
-            <Ionicons
-              name="checkmark"
-              size={20}
-              color={isDark ? "#E5E7EB" : "#0F172A"}
-            />
-          )}
-        </Pressable>
+      <Switch
+        value={value}
+        onValueChange={onValueChange}
+        trackColor={{
+          false: isDark ? "rgba(51,65,85,0.9)" : "rgba(148,163,184,0.35)",
+          true: "rgba(78,236,165,0.48)",
+        }}
+        thumbColor={value ? GREEN : undefined}
+      />
+    </View>
+  );
+}
 
-        <Pressable
-          onPress={() => {
-            saveSettings({ locale: "en-US" as AppLocale });
-            setLangSheet(false);
-          }}
-          style={({ pressed }) => [
-            styles.langItem,
-            {
-              backgroundColor: isDark ? palette.card : "#FFFFFF",
-              borderColor: isDark ? palette.stroke : "rgba(226,232,240,0.95)",
-            },
-            locale === "en-US" && {
-              backgroundColor: isDark
-                ? "rgba(30,64,175,0.3)"
-                : "rgba(241,245,249,1)",
-            },
-            pressed && { opacity: 0.9 },
-          ]}
-        >
-          <Text
-            style={[
-              styles.langText,
-              {
-                color: isDark ? palette.text : "#334155",
-              },
-              locale === "en-US" && {
-                fontFamily: "Faustina_700Bold",
-              },
-            ]}
-          >
-            English
-          </Text>
-          {locale === "en-US" && (
-            <Ionicons
-              name="checkmark"
-              size={20}
-              color={isDark ? "#E5E7EB" : "#0F172A"}
-            />
-          )}
-        </Pressable>
+function MenuRow({
+  icon,
+  title,
+  desc,
+  onPress,
+  ui,
+  color,
+}: {
+  icon: any;
+  title: string;
+  desc: string;
+  onPress: () => void;
+  ui: Ui;
+  color: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[styles.menuRow, { borderTopColor: ui.border }]}
+    >
+      <View style={[styles.settingIcon, { backgroundColor: `${color}18` }]}>
+        <Ionicons name={icon} size={18} color={color} />
+      </View>
 
-        <View style={{ marginTop: 10 }}>
-          <Text style={[styles.sheetMiniNote, { color: palette.muted }]}>
-            Ngôn ngữ hiện tại:{" "}
-            <Text style={{ fontFamily: "Faustina_600SemiBold" }}>
-              {localeLabel}
-            </Text>
-          </Text>
-        </View>
-      </Sheet>
-    </SafeAreaView>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.rowTitle, { color: ui.text }]}>{title}</Text>
+        <Text style={[styles.rowDesc, { color: ui.muted }]} numberOfLines={1}>
+          {desc}
+        </Text>
+      </View>
+
+      <Ionicons name="chevron-forward" size={18} color={ui.muted} />
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  page: {
-    flex: 1,
-    width: "100%",
-    maxWidth: 560,
-    alignSelf: "center",
-    paddingHorizontal: 16,
-    paddingTop: 8,
-  },
-  container: { paddingBottom: 18 },
-
-  center: { alignItems: "center", justifyContent: "center" },
-  loadingText: {
-    marginTop: 10,
-    fontFamily: "Faustina_400Regular",
-  },
-
-  headerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginTop: 2,
-  },
-  title: {
-    fontFamily: "Faustina_700Bold",
-    fontSize: 22,
-  },
-  subTitle: {
-    marginTop: 6,
-    fontFamily: "Faustina_400Regular",
-    fontSize: 13,
-    lineHeight: 18,
-  },
-
-  editBtn: {
-    backgroundColor: "#34D399",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 18,
-    shadowColor: "#000",
-    shadowOpacity: 0.12,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: Platform.OS === "android" ? 4 : 0,
-  },
-  editBtnText: {
-    fontFamily: "Faustina_600SemiBold",
-    color: "#063B2B",
-    fontSize: 14,
-  },
-
-  profileCard: {
-    marginTop: 14,
-    borderRadius: 18,
-    padding: 14,
-    borderWidth: 1,
-    overflow: "hidden",
-  },
-  profileGlow: {
-    position: "absolute",
-    left: -60,
-    right: -60,
-    top: -80,
-    height: 160,
-    borderRadius: 999,
-    opacity: 0.95,
-  },
-  profileTop: { flexDirection: "row", alignItems: "center" },
-
-  avatarWrap: {
-    borderWidth: 3,
-    borderColor: "rgba(15,23,42,0.08)",
-    overflow: "hidden",
-    backgroundColor: "#FFFFFF",
-  },
-  avatarFallback: {
-    backgroundColor: "#E2E8F0",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarFallbackText: {
-    fontFamily: "Faustina_700Bold",
-    color: "#0F172A",
-  },
-
-  smallPill: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(255,255,255,0.72)",
-    borderWidth: 1,
-    borderColor: "rgba(15,23,42,0.08)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  profileName: {
-    fontFamily: "Faustina_700Bold",
-    fontSize: 15,
-  },
-  profileLine: {
+  root: { flex: 1 },
+  header: { flexDirection: "row", alignItems: "center", gap: 12 },
+  title: { fontFamily: "Faustina_700Bold", fontSize: 29, letterSpacing: -0.7 },
+  subtitle: {
     marginTop: 3,
     fontFamily: "Faustina_400Regular",
-    fontSize: 12.5,
-  },
-  profileDivider: {
-    marginTop: 12,
-    height: 1,
-  },
-  quoteText: {
-    marginTop: 10,
-    fontFamily: "Faustina_400Regular",
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 18,
   },
-
-  sectionHeader: {
-    marginTop: 14,
-    fontFamily: "Faustina_700Bold",
-    fontSize: 16,
-  },
-
-  grid: {
-    marginTop: 10,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-  },
-  tile: {
-    width: "48%",
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    borderWidth: 1,
-    marginBottom: 12,
-  },
-  tileIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+  editBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
   },
-  tileText: {
-    flex: 1,
-    fontFamily: "Faustina_600SemiBold",
-    fontSize: 13,
-    lineHeight: 18,
-  },
-
-  footer: {
+  loading: { minHeight: 420, alignItems: "center", justifyContent: "center" },
+  loadingText: {
     marginTop: 10,
-    alignItems: "center",
-    paddingVertical: 14,
-  },
-  footerText: {
     fontFamily: "Faustina_500Medium",
-    fontSize: 12,
-  },
-  footerText2: {
-    marginTop: 4,
-    fontFamily: "Faustina_400Regular",
-    fontSize: 11.5,
-  },
-
-  sheetOverlay: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: 0,
-    bottom: 0,
-    justifyContent: "flex-end",
-  },
-  sheetBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(2,6,23,0.45)",
-  },
-  sheet: {
-    padding: 14,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
-    borderTopWidth: 1,
-  },
-  sheetHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 10,
-  },
-  sheetTitle: {
-    fontFamily: "Faustina_700Bold",
-    fontSize: 15,
-  },
-
-  sheetRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-  },
-  sheetRowTitle: {
-    fontFamily: "Faustina_600SemiBold",
     fontSize: 13,
   },
-  sheetRowSub: {
+  profileHero: {
+    marginTop: 18,
+    borderRadius: 30,
+    padding: 18,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+  },
+  avatar: {
+    width: 76,
+    height: 76,
+    borderRadius: 30,
+    backgroundColor: "rgba(255,255,255,0.34)",
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarImg: { width: "100%", height: "100%" },
+  avatarText: {
+    fontFamily: "Faustina_700Bold",
+    color: "#063B2B",
+    fontSize: 24,
+  },
+  profileName: {
+    fontFamily: "Faustina_700Bold",
+    color: "#063B2B",
+    fontSize: 21,
+  },
+  profileEmail: {
+    marginTop: 3,
+    fontFamily: "Faustina_600SemiBold",
+    color: "rgba(6,59,43,0.72)",
+    fontSize: 12.5,
+  },
+  profileBio: {
+    marginTop: 8,
+    fontFamily: "Faustina_400Regular",
+    color: "rgba(6,59,43,0.76)",
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  quickGrid: { marginTop: 14, flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  quickTile: { width: "47.9%", borderRadius: 24, borderWidth: 1, padding: 14 },
+  quickIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  quickLabel: { marginTop: 12, fontFamily: "Faustina_700Bold", fontSize: 13.5 },
+  sectionTitle: {
+    marginTop: 20,
+    marginBottom: 10,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 18,
+  },
+  card: { borderRadius: 24, borderWidth: 1, overflow: "hidden" },
+  settingRow: {
+    padding: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+  },
+  linkRow: {
+    borderTopWidth: 1,
+    padding: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+  },
+  menuRow: {
+    borderTopWidth: 1,
+    padding: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+  },
+  settingIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rowTitle: { fontFamily: "Faustina_700Bold", fontSize: 14 },
+  rowDesc: {
     marginTop: 2,
     fontFamily: "Faustina_400Regular",
     fontSize: 12,
+    lineHeight: 16,
   },
-
-  langItem: {
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    borderRadius: 14,
+  logoutBtn: {
+    marginTop: 18,
+    height: 50,
+    borderRadius: 25,
     borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 10,
+    justifyContent: "center",
+    gap: 8,
   },
-  langText: {
+  logoutText: { fontFamily: "Faustina_700Bold", color: RED, fontSize: 14 },
+  version: {
+    marginTop: 18,
+    textAlign: "center",
     fontFamily: "Faustina_500Medium",
-    fontSize: 13,
-  },
-  sheetMiniNote: {
-    fontFamily: "Faustina_400Regular",
     fontSize: 12,
+  },
+  shadow: {
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.09,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 9 },
+    elevation: 3,
+  },
+  darkShadow: {
+    shadowColor: "#000",
+    shadowOpacity: 0.22,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 2,
   },
 });

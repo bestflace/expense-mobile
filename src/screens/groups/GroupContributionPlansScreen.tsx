@@ -25,6 +25,8 @@ import {
   getGroupUi,
   getShadow,
   GREEN,
+  normalizeColor,
+  normalizeIcon,
 } from "./groupUi";
 import {
   getContributionPlans,
@@ -32,6 +34,7 @@ import {
   GroupContributionPlan,
   GroupContributionProgress,
 } from "../../services/groupFinance";
+import IconBubble from "../../components/fintech/IconBubble";
 
 type Rt = RouteProp<GroupStackParamList, "GroupContributionPlans">;
 
@@ -58,6 +61,7 @@ export default function GroupContributionPlansScreen() {
 
   const load = useCallback(async () => {
     try {
+      setLoading(true);
       const [p, pr] = await Promise.all([
         getContributionPlans(groupId),
         getContributionProgress(groupId),
@@ -79,6 +83,15 @@ export default function GroupContributionPlansScreen() {
 
   const getProgress = (planId: number) =>
     progress.find((x) => x.contributionPlanId === planId);
+
+  const totalTarget = plans.reduce(
+    (s, p) => s + Number(p.targetAmount || 0),
+    0,
+  );
+  const totalPaid = progress.reduce(
+    (s, p) => s + Number(p.totalPaidAmount || 0),
+    0,
+  );
 
   return (
     <View style={[commonStyles.root, { backgroundColor: ui.bg }]}>
@@ -114,6 +127,24 @@ export default function GroupContributionPlansScreen() {
           )}
         </View>
 
+        <View
+          style={[
+            styles.heroCard,
+            { backgroundColor: ui.card, borderColor: ui.border },
+            shadow,
+          ]}
+        >
+          <Text style={[styles.heroLabel, { color: ui.muted }]}>
+            Tổng đóng góp đã ghi nhận
+          </Text>
+          <Text style={[styles.heroValue, { color: ui.text }]}>
+            {formatMoney(totalPaid)}
+          </Text>
+          <Text style={[styles.heroSub, { color: ui.muted }]}>
+            Mục tiêu tổng: {formatMoney(totalTarget)}
+          </Text>
+        </View>
+
         {loading ? (
           <View style={styles.center}>
             <ActivityIndicator color={GREEN} />
@@ -142,6 +173,15 @@ export default function GroupContributionPlansScreen() {
             renderItem={({ item }) => {
               const pr = getProgress(item.id);
               const percent = Math.min(Number(pr?.progressPercent || 0), 100);
+              const walletColor = normalizeColor(item.walletColor, GREEN);
+              const walletIcon = normalizeIcon(item.walletIcon, "cash-outline");
+
+              const statusColor =
+                item.status === "open"
+                  ? GREEN
+                  : item.status === "closed"
+                    ? ui.warning
+                    : ui.danger;
 
               return (
                 <Pressable
@@ -159,24 +199,40 @@ export default function GroupContributionPlansScreen() {
                   ]}
                 >
                   <View style={styles.cardTop}>
-                    <View
-                      style={[styles.iconBox, { backgroundColor: ui.input }]}
-                    >
-                      <Ionicons name="cash-outline" size={22} color={GREEN} />
-                    </View>
+                    <IconBubble
+                      icon={walletIcon}
+                      color={walletColor}
+                      size={48}
+                    />
 
                     <View style={{ flex: 1 }}>
-                      <Text
-                        style={[styles.title, { color: ui.text }]}
-                        numberOfLines={1}
-                      >
-                        {item.title}
-                      </Text>
+                      <View style={styles.titleRow}>
+                        <Text
+                          style={[styles.title, { color: ui.text }]}
+                          numberOfLines={1}
+                        >
+                          {item.title}
+                        </Text>
+
+                        <View
+                          style={[
+                            styles.statusPill,
+                            { backgroundColor: `${statusColor}22` },
+                          ]}
+                        >
+                          <Text
+                            style={[styles.statusText, { color: statusColor }]}
+                          >
+                            {item.status}
+                          </Text>
+                        </View>
+                      </View>
+
                       <Text
                         style={[styles.desc, { color: ui.muted }]}
                         numberOfLines={1}
                       >
-                        {item.walletName || "Ví nhóm"} • {item.status}
+                        {item.walletName || "Ví nhóm"}
                       </Text>
                     </View>
 
@@ -200,7 +256,12 @@ export default function GroupContributionPlansScreen() {
                   </View>
 
                   <View style={[styles.track, { backgroundColor: ui.input }]}>
-                    <View style={[styles.progress, { width: `${percent}%` }]} />
+                    <View
+                      style={[
+                        styles.progress,
+                        { width: `${percent}%`, backgroundColor: walletColor },
+                      ]}
+                    />
                   </View>
 
                   <Text style={[styles.progressText, { color: ui.muted }]}>
@@ -232,23 +293,53 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  card: { borderRadius: 18, borderWidth: 1, padding: 14, marginBottom: 10 },
-  cardTop: { flexDirection: "row", alignItems: "center", gap: 12 },
-  iconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
+  heroCard: {
+    marginTop: 14,
+    borderRadius: 24,
+    borderWidth: 1,
+    padding: 16,
   },
-  title: { fontFamily: "Faustina_700Bold", fontSize: 15 },
+  heroLabel: {
+    fontFamily: "Faustina_500Medium",
+    fontSize: 12.5,
+  },
+  heroValue: {
+    marginTop: 4,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 27,
+    letterSpacing: -0.4,
+  },
+  heroSub: {
+    marginTop: 4,
+    fontFamily: "Faustina_400Regular",
+    fontSize: 12.5,
+  },
+  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  card: {
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 14,
+    marginBottom: 10,
+  },
+  cardTop: { flexDirection: "row", alignItems: "center", gap: 12 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  title: { flex: 1, fontFamily: "Faustina_700Bold", fontSize: 15 },
   desc: { marginTop: 3, fontFamily: "Faustina_400Regular", fontSize: 12.5 },
-  moneyRow: { marginTop: 12, flexDirection: "row", alignItems: "baseline" },
+  statusPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  statusText: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 10.5,
+    textTransform: "capitalize",
+  },
+  moneyRow: { marginTop: 13, flexDirection: "row", alignItems: "baseline" },
   paid: { fontFamily: "Faustina_700Bold", fontSize: 18 },
   target: { marginLeft: 4, fontFamily: "Faustina_400Regular", fontSize: 12.5 },
   track: { marginTop: 10, height: 8, borderRadius: 999, overflow: "hidden" },
-  progress: { height: "100%", borderRadius: 999, backgroundColor: GREEN },
+  progress: { height: "100%", borderRadius: 999 },
   progressText: {
     marginTop: 7,
     fontFamily: "Faustina_400Regular",

@@ -28,19 +28,20 @@ import {
   getGroupUi,
   getShadow,
   GREEN,
+  normalizeColor,
+  normalizeIcon,
 } from "./groupUi";
 import {
   getContributionPlanDetail,
   GroupContributionAssignment,
   GroupContributionPlanDetail,
   recordContribution,
-  upsertContributionAssignments,
   updateContributionPlan,
+  upsertContributionAssignments,
 } from "../../services/groupFinance";
 import { getGroupMembers, GroupMember } from "../../services/groups";
-import { me } from "../../services/auth";
-import { fetchMyWallets, Wallet } from "../../services/wallets";
-import { fetchAllCategories, Category } from "../../services/categories";
+import IconBubble from "../../components/fintech/IconBubble";
+import FinAvatar from "../../components/fintech/FinAvatar";
 
 type Rt = RouteProp<GroupStackParamList, "ContributionPlanDetail">;
 
@@ -48,15 +49,22 @@ function formatMoney(value?: number | null) {
   return Number(value || 0).toLocaleString("vi-VN") + " đ";
 }
 
-function getUserIdFromMe(user: any) {
+function formatDate(value?: string | null) {
+  if (!value) return "Chưa đặt hạn";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return `${String(d.getDate()).padStart(2, "0")}/${String(
+    d.getMonth() + 1,
+  ).padStart(2, "0")}/${d.getFullYear()}`;
+}
+
+function getMemberName(item: GroupContributionAssignment) {
   return (
-    user?.id ||
-    user?.userId ||
-    user?.user_id ||
-    user?.data?.id ||
-    user?.data?.userId ||
-    user?.data?.user_id ||
-    null
+    item.nickname ||
+    item.userName ||
+    item.fullName ||
+    item.email ||
+    "Thành viên"
   );
 }
 
@@ -77,9 +85,6 @@ export default function ContributionPlanDetailScreen() {
     null,
   );
   const [members, setMembers] = useState<GroupMember[]>([]);
-  const [myUserId, setMyUserId] = useState<string | null>(null);
-  const [personalWallets, setPersonalWallets] = useState<Wallet[]>([]);
-  const [expenseCategories, setExpenseCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [assignOpen, setAssignOpen] = useState(false);
@@ -90,31 +95,19 @@ export default function ContributionPlanDetailScreen() {
   const [defaultAmount, setDefaultAmount] = useState("");
   const [payAmount, setPayAmount] = useState("");
   const [note, setNote] = useState("");
-  const [sourceWalletId, setSourceWalletId] = useState<number | null>(null);
-  const [sourceCategoryId, setSourceCategoryId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [d, m, wallets, categories, user] = await Promise.all([
+      setLoading(true);
+
+      const [d, m] = await Promise.all([
         getContributionPlanDetail(groupId, planId),
         getGroupMembers(groupId),
-        fetchMyWallets(),
-        fetchAllCategories(),
-        me().catch(() => null),
       ]);
 
       setDetail(d);
-      setMembers(m);
-      setPersonalWallets(Array.isArray(wallets) ? wallets : []);
-      setExpenseCategories(
-        Array.isArray(categories)
-          ? categories.filter((c) => c.type === "expense")
-          : [],
-      );
-
-      const id = getUserIdFromMe(user);
-      if (id) setMyUserId(String(id));
+      setMembers(Array.isArray(m) ? m : []);
     } catch (e) {
       Toast.show({ type: "error", text1: getErrMsg(e) });
     } finally {
@@ -129,19 +122,32 @@ export default function ContributionPlanDetailScreen() {
   );
 
   const assignments = detail?.assignments || [];
+
   const totalExpected = assignments.reduce(
-    (s, x) => s + Number(x.expectedAmount || 0),
+    (sum, item) => sum + Number(item.expectedAmount || 0),
     0,
   );
+
   const totalPaid = assignments.reduce(
-    (s, x) => s + Number(x.paidAmount || 0),
+    (sum, item) => sum + Number(item.paidAmount || 0),
     0,
   );
+
+  const remaining = Math.max(totalExpected - totalPaid, 0);
+
   const percent =
     totalExpected > 0 ? Math.min((totalPaid / totalExpected) * 100, 100) : 0;
 
+  const paidCount = assignments.filter((x) => x.status === "paid").length;
+  const partialCount = assignments.filter((x) => x.status === "partial").length;
+  const unpaidCount = assignments.filter((x) => x.status === "unpaid").length;
+
+  const walletColor = normalizeColor(detail?.walletColor, GREEN);
+  const walletIcon = normalizeIcon(detail?.walletIcon, "cash-outline");
+
   const onAutoAssign = async () => {
     const amount = Number(defaultAmount);
+
     if (!amount || amount <= 0) {
       return Alert.alert(
         "Sai số tiền",
@@ -149,16 +155,25 @@ export default function ContributionPlanDetailScreen() {
       );
     }
 
+    if (members.length === 0) {
+      return Alert.alert(
+        "Chưa có thành viên",
+        "Nhóm chưa có thành viên để phân bổ",
+      );
+    }
+
     try {
       setSaving(true);
+
       await upsertContributionAssignments(
         groupId,
         planId,
-        members.map((m) => ({
-          userId: m.userId,
+        members.map((member) => ({
+          userId: member.userId,
           expectedAmount: amount,
         })),
       );
+
       Toast.show({ type: "success", text1: "Đã phân bổ đóng góp" });
       setAssignOpen(false);
       setDefaultAmount("");
@@ -172,34 +187,30 @@ export default function ContributionPlanDetailScreen() {
 
   const openRecord = (assignment: GroupContributionAssignment) => {
     setSelectedAssignment(assignment);
-    const remaining = Math.max(
+
+    const remain = Math.max(
       Number(assignment.expectedAmount || 0) -
         Number(assignment.paidAmount || 0),
       0,
     );
-    setPayAmount(String(remaining || ""));
+
+    setPayAmount(String(remain || ""));
     setNote("");
-    setSourceWalletId(null);
-    setSourceCategoryId(null);
     setContributeOpen(true);
   };
 
   const onRecordContribution = async () => {
     if (!detail || !selectedAssignment) return;
+
     const amount = Number(payAmount);
+
     if (!amount || amount <= 0) {
       return Alert.alert("Sai số tiền", "Số tiền đóng góp phải lớn hơn 0");
     }
 
-    if (sourceWalletId && !sourceCategoryId) {
-      return Alert.alert(
-        "Thiếu danh mục",
-        "Cần chọn danh mục cá nhân cho khoản đóng góp nhóm",
-      );
-    }
-
     try {
       setSaving(true);
+
       await recordContribution(groupId, {
         groupWalletId: detail.groupWalletId,
         contributionPlanId: detail.id,
@@ -207,16 +218,11 @@ export default function ContributionPlanDetailScreen() {
         userId: selectedAssignment.userId,
         amount,
         note: note.trim() || undefined,
-        sourceWalletId: sourceWalletId || undefined,
-        sourceCategoryId: sourceWalletId
-          ? sourceCategoryId || undefined
-          : undefined,
       });
+
       Toast.show({ type: "success", text1: "Đã ghi nhận đóng góp" });
       setContributeOpen(false);
       setSelectedAssignment(null);
-      setSourceWalletId(null);
-      setSourceCategoryId(null);
       load();
     } catch (e) {
       Toast.show({ type: "error", text1: getErrMsg(e) });
@@ -224,6 +230,7 @@ export default function ContributionPlanDetailScreen() {
       setSaving(false);
     }
   };
+
   const onChangePlanStatus = (status: "closed" | "cancelled") => {
     Alert.alert(
       status === "closed" ? "Đóng quỹ" : "Hủy quỹ",
@@ -253,10 +260,14 @@ export default function ContributionPlanDetailScreen() {
       ],
     );
   };
+
   if (loading) {
     return (
       <View style={[styles.center, { backgroundColor: ui.bg }]}>
         <ActivityIndicator color={GREEN} />
+        <Text style={[styles.loadingText, { color: ui.muted }]}>
+          Đang tải chi tiết quỹ...
+        </Text>
       </View>
     );
   }
@@ -264,10 +275,29 @@ export default function ContributionPlanDetailScreen() {
   if (!detail) {
     return (
       <View style={[styles.center, { backgroundColor: ui.bg }]}>
-        <Text style={{ color: ui.text }}>Không tìm thấy quỹ đóng góp</Text>
+        <Ionicons name="alert-circle-outline" size={46} color={ui.danger} />
+        <Text style={[styles.notFoundText, { color: ui.text }]}>
+          Không tìm thấy quỹ đóng góp
+        </Text>
+        <Pressable
+          onPress={() => nav.goBack()}
+          style={[
+            commonStyles.primaryBtn,
+            { marginTop: 16, paddingHorizontal: 20, backgroundColor: GREEN },
+          ]}
+        >
+          <Text style={commonStyles.primaryBtnText}>Quay lại</Text>
+        </Pressable>
       </View>
     );
   }
+
+  const statusColor =
+    detail.status === "open"
+      ? GREEN
+      : detail.status === "closed"
+        ? ui.warning
+        : ui.danger;
 
   return (
     <View style={[commonStyles.root, { backgroundColor: ui.bg }]}>
@@ -284,70 +314,138 @@ export default function ContributionPlanDetailScreen() {
               style={[commonStyles.h1, { color: ui.text }]}
               numberOfLines={1}
             >
-              {detail.title}
+              Chi tiết quỹ
             </Text>
             <Text
               style={[commonStyles.h2, { color: ui.muted }]}
               numberOfLines={1}
             >
-              {detail.walletName || "Ví nhóm"} • {detail.status}
+              {detail.title}
             </Text>
           </View>
 
-          {isOwner && (
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <Pressable
-                onPress={() =>
-                  nav.navigate("ContributionHistory", { groupId, planId })
-                }
-                style={[styles.addBtn, { backgroundColor: ui.input }]}
-              >
-                <Ionicons name="receipt-outline" size={19} color={GREEN} />
-              </Pressable>
+          <Pressable
+            onPress={() =>
+              nav.navigate("ContributionHistory", { groupId, planId })
+            }
+            style={[
+              styles.roundBtn,
+              { backgroundColor: ui.card, borderColor: ui.border },
+              shadow,
+            ]}
+          >
+            <Ionicons name="receipt-outline" size={18} color={GREEN} />
+          </Pressable>
 
-              {detail.status === "open" && (
-                <Pressable
-                  onPress={() => setAssignOpen(true)}
-                  style={[styles.addBtn, { backgroundColor: GREEN }]}
-                >
-                  <Ionicons name="people-outline" size={19} color="#063B2B" />
-                </Pressable>
-              )}
-            </View>
+          {isOwner && detail.status === "open" && (
+            <Pressable
+              onPress={() => setAssignOpen(true)}
+              style={[
+                styles.roundBtn,
+                { backgroundColor: GREEN, borderColor: GREEN },
+              ]}
+            >
+              <Ionicons name="people-outline" size={18} color="#063B2B" />
+            </Pressable>
           )}
         </View>
 
         <View
           style={[
-            styles.summaryCard,
+            styles.heroCard,
             { backgroundColor: ui.card, borderColor: ui.border },
             shadow,
           ]}
         >
-          <Text style={[styles.summaryLabel, { color: ui.muted }]}>
-            Tiến độ đóng góp
-          </Text>
-          <View style={styles.moneyRow}>
-            <Text style={[styles.paid, { color: ui.text }]}>
+          <View style={styles.heroTop}>
+            <IconBubble icon={walletIcon} color={walletColor} size={54} />
+
+            <View style={{ flex: 1 }}>
+              <View style={styles.titleRow}>
+                <Text
+                  style={[styles.planTitle, { color: ui.text }]}
+                  numberOfLines={1}
+                >
+                  {detail.title}
+                </Text>
+
+                <View
+                  style={[
+                    styles.statusPill,
+                    { backgroundColor: `${statusColor}22` },
+                  ]}
+                >
+                  <Text style={[styles.statusText, { color: statusColor }]}>
+                    {detail.status}
+                  </Text>
+                </View>
+              </View>
+
+              <Text
+                style={[styles.planDesc, { color: ui.muted }]}
+                numberOfLines={2}
+              >
+                {detail.description || "Quỹ đóng góp của nhóm"}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.moneyBlock}>
+            <Text style={[styles.moneyLabel, { color: ui.muted }]}>
+              Đã đóng
+            </Text>
+            <Text style={[styles.moneyValue, { color: ui.text }]}>
               {formatMoney(totalPaid)}
             </Text>
-            <Text style={[styles.target, { color: ui.muted }]}>
-              / {formatMoney(totalExpected || detail.targetAmount)}
+            <Text style={[styles.moneySub, { color: ui.muted }]}>
+              Còn thiếu {formatMoney(remaining)} • Hạn đóng{" "}
+              {formatDate(detail.dueDate)}
             </Text>
           </View>
 
           <View style={[styles.track, { backgroundColor: ui.input }]}>
-            <View style={[styles.progress, { width: `${percent}%` }]} />
+            <View
+              style={[
+                styles.progress,
+                { width: `${percent}%`, backgroundColor: walletColor },
+              ]}
+            />
           </View>
 
-          <Text style={[styles.percentText, { color: ui.muted }]}>
-            {percent.toFixed(1)}% hoàn thành
-          </Text>
+          <View style={styles.progressFooter}>
+            <Text style={[styles.percentText, { color: ui.muted }]}>
+              {percent.toFixed(1)}% hoàn thành
+            </Text>
+            <Text style={[styles.percentText, { color: ui.muted }]}>
+              {paidCount}/{assignments.length} đã đủ
+            </Text>
+          </View>
         </View>
 
-        <Text style={[commonStyles.sectionTitle, { color: ui.text }]}>
-          Thành viên đóng góp
-        </Text>
+        <View style={styles.statsRow}>
+          <StatBox
+            label="Đã đủ"
+            value={paidCount}
+            color={GREEN}
+            ui={ui}
+            shadow={shadow}
+          />
+          <StatBox
+            label="Một phần"
+            value={partialCount}
+            color={ui.warning}
+            ui={ui}
+            shadow={shadow}
+          />
+          <StatBox
+            label="Chưa đóng"
+            value={unpaidCount}
+            color={ui.danger}
+            ui={ui}
+            shadow={shadow}
+          />
+        </View>
+
         {isOwner && detail.status === "open" && (
           <View style={styles.planActions}>
             <Pressable
@@ -377,6 +475,11 @@ export default function ContributionPlanDetailScreen() {
             </Pressable>
           </View>
         )}
+
+        <Text style={[commonStyles.sectionTitle, { color: ui.text }]}>
+          Thành viên đóng góp
+        </Text>
+
         <FlatList
           data={assignments}
           keyExtractor={(item) => String(item.id)}
@@ -397,17 +500,29 @@ export default function ContributionPlanDetailScreen() {
             </View>
           }
           renderItem={({ item }) => {
+            const name = getMemberName(item);
+
             const memberPercent =
-              item.expectedAmount > 0
-                ? Math.min((item.paidAmount / item.expectedAmount) * 100, 100)
+              Number(item.expectedAmount || 0) > 0
+                ? Math.min(
+                    (Number(item.paidAmount || 0) /
+                      Number(item.expectedAmount || 0)) *
+                      100,
+                    100,
+                  )
                 : 0;
 
-            const statusColor =
+            const itemStatusColor =
               item.status === "paid"
                 ? GREEN
                 : item.status === "partial"
-                  ? "#F59E0B"
-                  : "#EF4444";
+                  ? ui.warning
+                  : ui.danger;
+
+            const memberRemain = Math.max(
+              Number(item.expectedAmount || 0) - Number(item.paidAmount || 0),
+              0,
+            );
 
             return (
               <View
@@ -418,19 +533,27 @@ export default function ContributionPlanDetailScreen() {
                 ]}
               >
                 <View style={styles.assignmentTop}>
-                  <View style={[styles.avatar, { backgroundColor: ui.input }]}>
-                    <Ionicons name="person-outline" size={19} color={GREEN} />
-                  </View>
+                  <FinAvatar
+                    uri={item.avatarUrl}
+                    name={name}
+                    size={46}
+                    bg={ui.input}
+                    textColor={GREEN}
+                    borderColor={ui.border}
+                  />
 
                   <View style={{ flex: 1 }}>
                     <Text
                       style={[styles.memberName, { color: ui.text }]}
                       numberOfLines={1}
                     >
-                      {item.userName || item.email || "Thành viên"}
+                      {name}
                     </Text>
-                    <Text style={[styles.memberMeta, { color: ui.muted }]}>
-                      {formatMoney(item.paidAmount)} /{" "}
+                    <Text
+                      style={[styles.memberMeta, { color: ui.muted }]}
+                      numberOfLines={1}
+                    >
+                      Đã đóng {formatMoney(item.paidAmount)} /{" "}
                       {formatMoney(item.expectedAmount)}
                     </Text>
                   </View>
@@ -438,10 +561,12 @@ export default function ContributionPlanDetailScreen() {
                   <View
                     style={[
                       styles.statusPill,
-                      { backgroundColor: `${statusColor}22` },
+                      { backgroundColor: `${itemStatusColor}22` },
                     ]}
                   >
-                    <Text style={[styles.statusText, { color: statusColor }]}>
+                    <Text
+                      style={[styles.statusText, { color: itemStatusColor }]}
+                    >
                       {item.status}
                     </Text>
                   </View>
@@ -455,27 +580,29 @@ export default function ContributionPlanDetailScreen() {
                       styles.smallProgress,
                       {
                         width: `${memberPercent}%`,
-                        backgroundColor: statusColor,
+                        backgroundColor: itemStatusColor,
                       },
                     ]}
                   />
                 </View>
 
-                {detail.status === "open" &&
-                  item.status !== "paid" &&
-                  (isOwner || String(item.userId) === String(myUserId)) && (
-                    <Pressable
-                      onPress={() => openRecord(item)}
-                      style={[
-                        commonStyles.primaryBtn,
-                        { marginTop: 12, backgroundColor: GREEN },
-                      ]}
-                    >
-                      <Text style={commonStyles.primaryBtnText}>
-                        Ghi nhận đóng góp
-                      </Text>
-                    </Pressable>
-                  )}
+                <View style={styles.memberFooter}>
+                  <Text style={[styles.memberRemain, { color: ui.muted }]}>
+                    Còn thiếu {formatMoney(memberRemain)}
+                  </Text>
+
+                  {isOwner &&
+                    detail.status === "open" &&
+                    item.status !== "paid" && (
+                      <Pressable
+                        onPress={() => openRecord(item)}
+                        style={[styles.recordBtn, { backgroundColor: GREEN }]}
+                      >
+                        <Ionicons name="add" size={14} color="#063B2B" />
+                        <Text style={styles.recordBtnText}>Ghi nhận</Text>
+                      </Pressable>
+                    )}
+                </View>
               </View>
             );
           }}
@@ -577,7 +704,7 @@ export default function ContributionPlanDetailScreen() {
             </Text>
             <Text style={[styles.modalDesc, { color: ui.muted }]}>
               Thành viên:{" "}
-              {selectedAssignment?.userName || selectedAssignment?.email}
+              {selectedAssignment ? getMemberName(selectedAssignment) : ""}
             </Text>
 
             <Text style={[commonStyles.label, { color: ui.text }]}>
@@ -617,111 +744,6 @@ export default function ContributionPlanDetailScreen() {
               ]}
             />
 
-            {selectedAssignment &&
-            String(selectedAssignment.userId) === String(myUserId) ? (
-              <>
-                <Text style={[commonStyles.label, { color: ui.text }]}>
-                  Ví cá nhân nguồn
-                </Text>
-                <Text style={[styles.helperText, { color: ui.muted }]}>
-                  Chọn ví nếu muốn chuyển tiền thật từ ví cá nhân vào ví nhóm.
-                  Bỏ trống để chỉ ghi nhận thủ công.
-                </Text>
-                <View style={styles.choiceWrap}>
-                  <Pressable
-                    onPress={() => {
-                      setSourceWalletId(null);
-                      setSourceCategoryId(null);
-                    }}
-                    style={[
-                      styles.choicePill,
-                      {
-                        backgroundColor: !sourceWalletId ? GREEN : ui.input,
-                        borderColor: !sourceWalletId ? GREEN : ui.border,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.choiceText,
-                        { color: !sourceWalletId ? "#063B2B" : ui.text },
-                      ]}
-                    >
-                      Ghi nhận thủ công
-                    </Text>
-                  </Pressable>
-
-                  {personalWallets.map((wallet) => {
-                    const active = sourceWalletId === wallet.id;
-                    return (
-                      <Pressable
-                        key={wallet.id}
-                        onPress={() => setSourceWalletId(wallet.id)}
-                        style={[
-                          styles.choicePill,
-                          {
-                            backgroundColor: active ? GREEN : ui.input,
-                            borderColor: active ? GREEN : ui.border,
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.choiceText,
-                            { color: active ? "#063B2B" : ui.text },
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {wallet.name} • {formatMoney(wallet.balance)}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-
-                {sourceWalletId ? (
-                  <>
-                    <Text style={[commonStyles.label, { color: ui.text }]}>
-                      Danh mục chi tiêu cá nhân
-                    </Text>
-                    <View style={styles.choiceWrap}>
-                      {expenseCategories.map((category) => {
-                        const id = Number(category.id);
-                        const active = sourceCategoryId === id;
-                        return (
-                          <Pressable
-                            key={String(category.id)}
-                            onPress={() => setSourceCategoryId(id)}
-                            style={[
-                              styles.choicePill,
-                              {
-                                backgroundColor: active ? GREEN : ui.input,
-                                borderColor: active ? GREEN : ui.border,
-                              },
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.choiceText,
-                                { color: active ? "#063B2B" : ui.text },
-                              ]}
-                              numberOfLines={1}
-                            >
-                              {category.name}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  </>
-                ) : null}
-              </>
-            ) : (
-              <Text style={[styles.helperText, { color: ui.muted }]}>
-                Bạn đang ghi nhận hộ thành viên khác, khoản này không trừ ví cá
-                nhân.
-              </Text>
-            )}
             <View style={styles.modalBtns}>
               <Pressable
                 onPress={() => setContributeOpen(false)}
@@ -763,112 +785,259 @@ export default function ContributionPlanDetailScreen() {
   );
 }
 
+function StatBox({
+  label,
+  value,
+  color,
+  ui,
+  shadow,
+}: {
+  label: string;
+  value: number;
+  color: string;
+  ui: any;
+  shadow: any;
+}) {
+  return (
+    <View
+      style={[
+        styles.statBox,
+        { backgroundColor: ui.card, borderColor: ui.border },
+        shadow,
+      ]}
+    >
+      <Text style={[styles.statValue, { color }]}>{value}</Text>
+      <Text style={[styles.statLabel, { color: ui.muted }]}>{label}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  loadingText: {
+    marginTop: 10,
+    fontFamily: "Faustina_500Medium",
+    fontSize: 13,
+  },
+  notFoundText: {
+    marginTop: 12,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 17,
+  },
   headerRow: {
     marginTop: 10,
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 10,
   },
-  planActions: {
-    flexDirection: "row",
-    gap: 12,
-    marginTop: 2,
-    marginBottom: 12,
-  },
-  addBtn: {
+  roundBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
-  summaryCard: { marginTop: 14, borderRadius: 18, borderWidth: 1, padding: 14 },
-  summaryLabel: { fontFamily: "Faustina_500Medium", fontSize: 12.5 },
-  moneyRow: { marginTop: 6, flexDirection: "row", alignItems: "baseline" },
-  paid: { fontFamily: "Faustina_700Bold", fontSize: 20 },
-  target: { marginLeft: 4, fontFamily: "Faustina_400Regular", fontSize: 12.5 },
-  track: { marginTop: 10, height: 8, borderRadius: 999, overflow: "hidden" },
-  progress: { height: "100%", backgroundColor: GREEN, borderRadius: 999 },
+  heroCard: {
+    marginTop: 14,
+    borderRadius: 24,
+    borderWidth: 1,
+    padding: 16,
+  },
+  heroTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 13,
+  },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  planTitle: {
+    flex: 1,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 17,
+  },
+  planDesc: {
+    marginTop: 4,
+    fontFamily: "Faustina_400Regular",
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+  statusPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  statusText: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 10.5,
+    textTransform: "capitalize",
+  },
+  moneyBlock: {
+    marginTop: 16,
+  },
+  moneyLabel: {
+    fontFamily: "Faustina_500Medium",
+    fontSize: 12.5,
+  },
+  moneyValue: {
+    marginTop: 3,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 28,
+    letterSpacing: -0.5,
+  },
+  moneySub: {
+    marginTop: 4,
+    fontFamily: "Faustina_400Regular",
+    fontSize: 12.5,
+  },
+  track: {
+    marginTop: 13,
+    height: 9,
+    borderRadius: 999,
+    overflow: "hidden",
+  },
+  progress: {
+    height: "100%",
+    borderRadius: 999,
+  },
+  progressFooter: {
+    marginTop: 8,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 12,
+  },
   percentText: {
-    marginTop: 7,
     fontFamily: "Faustina_400Regular",
     fontSize: 12,
   },
-  assignmentCard: {
+  statsRow: {
+    marginTop: 12,
+    flexDirection: "row",
+    gap: 10,
+  },
+  statBox: {
+    flex: 1,
     borderRadius: 18,
+    borderWidth: 1,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  statValue: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 20,
+  },
+  statLabel: {
+    marginTop: 2,
+    fontFamily: "Faustina_400Regular",
+    fontSize: 11.5,
+  },
+  planActions: {
+    marginTop: 12,
+    flexDirection: "row",
+    gap: 12,
+  },
+  assignmentCard: {
+    borderRadius: 22,
     borderWidth: 1,
     padding: 14,
     marginBottom: 10,
   },
-  assignmentTop: { flexDirection: "row", alignItems: "center", gap: 12 },
-  avatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+  assignmentTop: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    gap: 12,
   },
-  memberName: { fontFamily: "Faustina_700Bold", fontSize: 14.5 },
+  memberName: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 15,
+  },
   memberMeta: {
     marginTop: 3,
     fontFamily: "Faustina_400Regular",
     fontSize: 12.5,
   },
-  statusPill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999 },
-  statusText: { fontFamily: "Faustina_700Bold", fontSize: 10.5 },
   smallTrack: {
-    marginTop: 12,
+    marginTop: 13,
     height: 7,
     borderRadius: 999,
     overflow: "hidden",
   },
-  smallProgress: { height: "100%", borderRadius: 999 },
+  smallProgress: {
+    height: "100%",
+    borderRadius: 999,
+  },
+  memberFooter: {
+    marginTop: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  memberRemain: {
+    flex: 1,
+    fontFamily: "Faustina_400Regular",
+    fontSize: 12,
+  },
+  recordBtn: {
+    height: 32,
+    borderRadius: 16,
+    paddingHorizontal: 11,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  recordBtnText: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 11.5,
+    color: "#063B2B",
+  },
   emptyWrap: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 24,
   },
-  emptyTitle: { marginTop: 14, fontFamily: "Faustina_700Bold", fontSize: 20 },
+  emptyTitle: {
+    marginTop: 14,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 20,
+  },
   emptyDesc: {
     marginTop: 8,
     textAlign: "center",
     fontFamily: "Faustina_400Regular",
     lineHeight: 19,
   },
-  modalOverlay: { flex: 1, justifyContent: "center", padding: 22 },
-  modalCard: { borderRadius: 18, padding: 16, borderWidth: 1 },
-  modalTitle: { fontFamily: "Faustina_700Bold", fontSize: 18 },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: "center",
+    padding: 22,
+  },
+  modalCard: {
+    borderRadius: 22,
+    padding: 16,
+    borderWidth: 1,
+  },
+  modalTitle: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 18,
+  },
   modalDesc: {
     marginTop: 7,
     fontFamily: "Faustina_400Regular",
     fontSize: 13,
     lineHeight: 19,
   },
-  helperText: {
-    marginTop: 6,
-    fontFamily: "Faustina_400Regular",
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  choiceWrap: {
-    marginTop: 8,
+  modalBtns: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
+    gap: 12,
+    marginTop: 18,
   },
-  choicePill: {
-    maxWidth: "100%",
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  choiceText: {
-    fontFamily: "Faustina_700Bold",
-    fontSize: 12,
-  },
-  modalBtns: { flexDirection: "row", gap: 12, marginTop: 18 },
 });

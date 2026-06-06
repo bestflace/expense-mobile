@@ -10,6 +10,11 @@ import {
   TextInput,
   View,
 } from "react-native";
+import {
+  IconPickerRow,
+  ColorPickerRow,
+} from "../../components/fintech/PickerRow";
+import IconBubble from "../../components/fintech/IconBubble";
 import { Ionicons } from "@expo/vector-icons";
 import {
   RouteProp,
@@ -28,6 +33,7 @@ import {
   getGroupUi,
   getShadow,
   GREEN,
+  CATEGORY_ICON_OPTIONS,
 } from "./groupUi";
 import {
   createGroupCategory,
@@ -60,6 +66,8 @@ export default function GroupCategoriesScreen() {
   const [name, setName] = useState("");
   const [type, setType] = useState<GroupCategoryType>("expense");
 
+  const [icon, setIcon] = useState("cart-outline");
+  const [color, setColor] = useState("#F97316");
   const load = useCallback(async () => {
     try {
       const data = await getGroupCategories(groupId);
@@ -76,7 +84,17 @@ export default function GroupCategoriesScreen() {
       load();
     }, [load]),
   );
+  const changeType = (next: GroupCategoryType) => {
+    setType(next);
 
+    if (next === "income") {
+      setIcon("cash-outline");
+      setColor(GREEN);
+    } else {
+      setIcon("cart-outline");
+      setColor("#F97316");
+    }
+  };
   const onCreate = async () => {
     const cleanName = name.trim();
     if (!cleanName)
@@ -87,12 +105,14 @@ export default function GroupCategoriesScreen() {
       await createGroupCategory(groupId, {
         name: cleanName,
         type,
-        color: type === "income" ? "#4EECA5" : "#FCA5A5",
-        icon: type === "income" ? "cash" : "cart",
+        color,
+        icon,
       });
       Toast.show({ type: "success", text1: "Đã tạo danh mục nhóm" });
       setName("");
       setType("expense");
+      setIcon("cart-outline");
+      setColor("#F97316");
       setModalOpen(false);
       load();
     } catch (e) {
@@ -189,26 +209,13 @@ export default function GroupCategoriesScreen() {
                     shadow,
                   ]}
                 >
-                  <View
-                    style={[
-                      styles.iconBox,
-                      {
-                        backgroundColor: isIncome
-                          ? "rgba(78,236,165,0.25)"
-                          : "rgba(252,165,165,0.25)",
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={
-                        isIncome
-                          ? "arrow-down-circle-outline"
-                          : "arrow-up-circle-outline"
-                      }
-                      size={22}
-                      color={isIncome ? GREEN : "#EF4444"}
-                    />
-                  </View>
+                  <IconBubble
+                    icon={
+                      item.icon || (isIncome ? "cash-outline" : "cart-outline")
+                    }
+                    color={item.color || (isIncome ? GREEN : "#F97316")}
+                    size={46}
+                  />
 
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.name, { color: ui.text }]}>
@@ -275,7 +282,7 @@ export default function GroupCategoriesScreen() {
             </Text>
             <View style={styles.typeRow}>
               <Pressable
-                onPress={() => setType("expense")}
+                onPress={() => changeType("expense")}
                 style={[
                   styles.typeBtn,
                   {
@@ -291,7 +298,7 @@ export default function GroupCategoriesScreen() {
               </Pressable>
 
               <Pressable
-                onPress={() => setType("income")}
+                onPress={() => changeType("income")}
                 style={[
                   styles.typeBtn,
                   {
@@ -324,7 +331,20 @@ export default function GroupCategoriesScreen() {
                 },
               ]}
             />
+            <IconPickerRow
+              label="Icon danh mục"
+              value={icon}
+              options={CATEGORY_ICON_OPTIONS}
+              onChange={setIcon}
+              ui={ui}
+            />
 
+            <ColorPickerRow
+              label="Màu danh mục"
+              value={color}
+              onChange={setColor}
+              ui={ui}
+            />
             <View style={styles.modalBtns}>
               <Pressable
                 onPress={() => setModalOpen(false)}

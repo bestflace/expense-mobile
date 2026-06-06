@@ -33,19 +33,32 @@ import {
   getShadow,
   GREEN,
 } from "./groupUi";
+import IconBubble from "../../components/fintech/IconBubble";
 
 type Rt = RouteProp<GroupStackParamList, "GroupReminders">;
 
 function formatDateTime(value?: string) {
   if (!value) return "";
+
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
+
   return `${String(d.getDate()).padStart(2, "0")}/${String(
     d.getMonth() + 1,
   ).padStart(2, "0")}/${d.getFullYear()} ${String(d.getHours()).padStart(
     2,
     "0",
   )}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function getFrequencyLabel(item: GroupReminder) {
+  if (!item.isRecurring) return "Một lần";
+
+  if (item.frequency === "daily") return "Hằng ngày";
+  if (item.frequency === "weekly") return "Hằng tuần";
+  if (item.frequency === "monthly") return "Hằng tháng";
+
+  return "Có lặp";
 }
 
 export default function GroupRemindersScreen() {
@@ -63,9 +76,14 @@ export default function GroupRemindersScreen() {
 
   const [items, setItems] = useState<GroupReminder[]>([]);
   const [loading, setLoading] = useState(true);
+  const [sendingId, setSendingId] = useState<number | null>(null);
+
+  const activeCount = items.filter((item) => item.isActive).length;
+  const recurringCount = items.filter((item) => item.isRecurring).length;
 
   const load = useCallback(async () => {
     try {
+      setLoading(true);
       const data = await getGroupReminders(groupId);
       setItems(Array.isArray(data) ? data : []);
     } catch (e) {
@@ -83,10 +101,13 @@ export default function GroupRemindersScreen() {
 
   const onSendNow = async (item: GroupReminder) => {
     try {
+      setSendingId(item.id);
       await sendGroupReminderNow(groupId, item.id);
       Toast.show({ type: "success", text1: "Đã gửi nhắc nhở đến thành viên" });
     } catch (e) {
       Toast.show({ type: "error", text1: getErrMsg(e) });
+    } finally {
+      setSendingId(null);
     }
   };
 
@@ -141,9 +162,56 @@ export default function GroupRemindersScreen() {
           )}
         </View>
 
+        <View
+          style={[
+            styles.heroCard,
+            { backgroundColor: ui.card, borderColor: ui.border },
+            shadow,
+          ]}
+        >
+          <View style={styles.heroIcon}>
+            <Ionicons name="alarm-outline" size={24} color="#063B2B" />
+          </View>
+
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.heroLabel, { color: ui.muted }]}>
+              Lịch nhắc đang hoạt động
+            </Text>
+            <Text style={[styles.heroValue, { color: ui.text }]}>
+              {activeCount} nhắc nhở hoạt động
+            </Text>
+
+            <View style={styles.heroStats}>
+              <View
+                style={[
+                  styles.statChip,
+                  { backgroundColor: "rgba(78,236,165,0.16)" },
+                ]}
+              >
+                <Text style={[styles.statText, { color: ui.text }]}>
+                  Lặp {recurringCount}
+                </Text>
+              </View>
+
+              <View style={[styles.statChip, { backgroundColor: ui.input }]}>
+                <Text style={[styles.statText, { color: ui.text }]}>
+                  Một lần {activeCount - recurringCount}
+                </Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        <Text style={[commonStyles.sectionTitle, { color: ui.text }]}>
+          Danh sách nhắc nhở
+        </Text>
+
         {loading ? (
           <View style={styles.center}>
             <ActivityIndicator color={GREEN} />
+            <Text style={[styles.loadingText, { color: ui.muted }]}>
+              Đang tải nhắc nhở...
+            </Text>
           </View>
         ) : (
           <FlatList
@@ -151,73 +219,162 @@ export default function GroupRemindersScreen() {
             keyExtractor={(item) => String(item.id)}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{
-              paddingTop: 14,
               paddingBottom: insets.bottom + 90,
               flexGrow: items.length === 0 ? 1 : undefined,
             }}
             ListEmptyComponent={
               <View style={styles.emptyWrap}>
-                <Ionicons name="alarm-outline" size={62} color={GREEN} />
+                <View
+                  style={[
+                    styles.emptyIcon,
+                    { backgroundColor: ui.card, borderColor: ui.border },
+                    shadow,
+                  ]}
+                >
+                  <Ionicons name="alarm-outline" size={58} color={GREEN} />
+                </View>
+
                 <Text style={[styles.emptyTitle, { color: ui.text }]}>
                   Chưa có nhắc nhở
                 </Text>
+
                 <Text style={[styles.emptyDesc, { color: ui.muted }]}>
                   Owner có thể tạo nhắc nhở đóng quỹ, cập nhật giao dịch hoặc
                   họp nhóm.
                 </Text>
               </View>
             }
-            renderItem={({ item }) => (
-              <View
-                style={[
-                  styles.card,
-                  { backgroundColor: ui.card, borderColor: ui.border },
-                  shadow,
-                ]}
-              >
-                <View style={[styles.iconBox, { backgroundColor: ui.input }]}>
-                  <Ionicons name="alarm-outline" size={22} color={GREEN} />
-                </View>
+            renderItem={({ item }) => {
+              const isActive = item.isActive;
+              const color = isActive ? GREEN : ui.subtle;
 
-                <View style={{ flex: 1 }}>
-                  <Text
-                    style={[styles.title, { color: ui.text }]}
-                    numberOfLines={1}
-                  >
-                    {item.title}
-                  </Text>
-                  <Text
-                    style={[styles.desc, { color: ui.muted }]}
-                    numberOfLines={2}
-                  >
-                    {item.message || "Không có nội dung"}
-                  </Text>
-                  <Text style={[styles.time, { color: ui.muted }]}>
-                    {formatDateTime(item.remindAt)}
-                    {item.isRecurring ? ` • Lặp ${item.frequency}` : ""}
-                  </Text>
-                </View>
+              return (
+                <View
+                  style={[
+                    styles.card,
+                    {
+                      backgroundColor: ui.card,
+                      borderColor: isActive ? `${GREEN}55` : ui.border,
+                    },
+                    shadow,
+                  ]}
+                >
+                  <IconBubble
+                    icon={item.isRecurring ? "repeat-outline" : "alarm-outline"}
+                    color={color}
+                    size={48}
+                  />
 
-                {isOwner && (
-                  <View style={styles.actions}>
-                    <Pressable onPress={() => onSendNow(item)} hitSlop={8}>
-                      <Ionicons
-                        name="paper-plane-outline"
-                        size={19}
-                        color={GREEN}
-                      />
-                    </Pressable>
-                    <Pressable onPress={() => onDeactivate(item)} hitSlop={8}>
-                      <Ionicons
-                        name="close-circle-outline"
-                        size={20}
-                        color={ui.danger}
-                      />
-                    </Pressable>
+                  <View style={{ flex: 1 }}>
+                    <View style={styles.cardTop}>
+                      <Text
+                        style={[styles.title, { color: ui.text }]}
+                        numberOfLines={1}
+                      >
+                        {item.title}
+                      </Text>
+
+                      <View
+                        style={[
+                          styles.statusPill,
+                          {
+                            backgroundColor: isActive
+                              ? "rgba(78,236,165,0.16)"
+                              : ui.input,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.statusText,
+                            { color: isActive ? GREEN : ui.muted },
+                          ]}
+                        >
+                          {isActive ? "active" : "off"}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <Text
+                      style={[styles.desc, { color: ui.muted }]}
+                      numberOfLines={2}
+                    >
+                      {item.message || "Không có nội dung"}
+                    </Text>
+
+                    <View style={styles.metaRow}>
+                      <View
+                        style={[styles.metaChip, { backgroundColor: ui.input }]}
+                      >
+                        <Ionicons
+                          name="calendar-outline"
+                          size={12}
+                          color={GREEN}
+                        />
+                        <Text style={[styles.metaText, { color: ui.text }]}>
+                          {formatDateTime(item.remindAt)}
+                        </Text>
+                      </View>
+
+                      <View
+                        style={[styles.metaChip, { backgroundColor: ui.input }]}
+                      >
+                        <Ionicons
+                          name="repeat-outline"
+                          size={12}
+                          color={GREEN}
+                        />
+                        <Text style={[styles.metaText, { color: ui.text }]}>
+                          {getFrequencyLabel(item)}
+                        </Text>
+                      </View>
+                    </View>
                   </View>
-                )}
-              </View>
-            )}
+
+                  {isOwner && (
+                    <View style={styles.actions}>
+                      <Pressable
+                        disabled={sendingId === item.id || !item.isActive}
+                        onPress={() => onSendNow(item)}
+                        style={[
+                          styles.actionBtn,
+                          {
+                            backgroundColor: item.isActive
+                              ? "rgba(78,236,165,0.16)"
+                              : ui.input,
+                          },
+                        ]}
+                      >
+                        {sendingId === item.id ? (
+                          <ActivityIndicator size="small" color={GREEN} />
+                        ) : (
+                          <Ionicons
+                            name="paper-plane-outline"
+                            size={17}
+                            color={item.isActive ? GREEN : ui.muted}
+                          />
+                        )}
+                      </Pressable>
+
+                      <Pressable
+                        disabled={!item.isActive}
+                        onPress={() => onDeactivate(item)}
+                        style={[
+                          styles.actionBtn,
+                          { backgroundColor: "rgba(239,68,68,0.12)" },
+                        ]}
+                      >
+                        <Ionicons
+                          name="close-outline"
+                          size={18}
+                          color={ui.danger}
+                        />
+                      </Pressable>
+                    </View>
+                  )}
+                </View>
+              );
+            }}
           />
         )}
       </View>
@@ -239,9 +396,59 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  heroCard: {
+    marginTop: 14,
+    borderRadius: 26,
+    borderWidth: 1,
+    padding: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+  },
+  heroIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 20,
+    backgroundColor: GREEN,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroLabel: {
+    fontFamily: "Faustina_500Medium",
+    fontSize: 12.5,
+  },
+  heroValue: {
+    marginTop: 3,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 18,
+  },
+  heroStats: {
+    marginTop: 9,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 7,
+  },
+  statChip: {
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  statText: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 11,
+  },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  loadingText: {
+    marginTop: 10,
+    fontFamily: "Faustina_500Medium",
+    fontSize: 13,
+  },
   card: {
-    borderRadius: 18,
+    borderRadius: 22,
     borderWidth: 1,
     padding: 13,
     marginBottom: 10,
@@ -249,33 +456,85 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
   },
-  iconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 18,
+  cardTop: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    gap: 8,
   },
-  title: { fontFamily: "Faustina_700Bold", fontSize: 15 },
+  title: {
+    flex: 1,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 15,
+  },
+  statusPill: {
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  statusText: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 10.5,
+    textTransform: "capitalize",
+  },
   desc: {
-    marginTop: 3,
+    marginTop: 4,
     fontFamily: "Faustina_400Regular",
     fontSize: 12.5,
     lineHeight: 17,
   },
-  time: { marginTop: 6, fontFamily: "Faustina_500Medium", fontSize: 12 },
-  actions: { gap: 12, alignItems: "center" },
+  metaRow: {
+    marginTop: 8,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 7,
+  },
+  metaChip: {
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  metaText: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 10.5,
+  },
+  actions: {
+    alignItems: "center",
+    gap: 8,
+  },
+  actionBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   emptyWrap: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 24,
   },
-  emptyTitle: { marginTop: 14, fontFamily: "Faustina_700Bold", fontSize: 20 },
+  emptyIcon: {
+    width: 92,
+    height: 92,
+    borderRadius: 32,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyTitle: {
+    marginTop: 16,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 21,
+  },
   emptyDesc: {
     marginTop: 8,
-    textAlign: "center",
     fontFamily: "Faustina_400Regular",
+    fontSize: 13,
     lineHeight: 19,
+    textAlign: "center",
   },
 });

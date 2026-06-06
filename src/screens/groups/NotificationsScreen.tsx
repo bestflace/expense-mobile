@@ -26,11 +26,14 @@ import {
   getShadow,
   GREEN,
 } from "./groupUi";
+import IconBubble from "../../components/fintech/IconBubble";
 
 function formatTime(value?: string) {
   if (!value) return "";
+
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "";
+
   return `${String(d.getDate()).padStart(2, "0")}/${String(
     d.getMonth() + 1,
   ).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(
@@ -38,59 +41,38 @@ function formatTime(value?: string) {
   ).padStart(2, "0")}`;
 }
 
-function getNotificationIcon(item: AppNotification) {
+function getNotificationVisual(item: AppNotification, ui: any) {
   const action = item.metadata?.action;
 
-  if (item.type === "budget" || action === "group_budget_alert") {
-    return "warning-outline";
+  if (action === "group_invitation" || item.type === "group") {
+    return {
+      icon: "people-outline",
+      color: GREEN,
+      label: "Lời mời nhóm",
+    };
   }
 
-  if (
-    item.type === "transaction" ||
-    String(action || "").startsWith("group_transaction_")
-  ) {
-    return "swap-horizontal-outline";
+  if (action === "group_reminder" || item.type === "reminder") {
+    return {
+      icon: "alarm-outline",
+      color: "#F59E0B",
+      label: "Nhắc nhở",
+    };
   }
 
-  if (item.type === "reminder" || action === "group_reminder") {
-    return "alarm-outline";
+  if (action === "budget_warning") {
+    return {
+      icon: "pie-chart-outline",
+      color: "#EF4444",
+      label: "Ngân sách",
+    };
   }
 
-  if (item.type === "group" || action === "group_invitation") {
-    return "people-outline";
-  }
-
-  return "notifications-outline";
-}
-
-function getNotificationSubtitle(item: AppNotification) {
-  const action = item.metadata?.action;
-  const metadata = item.metadata || {};
-
-  if (action === "group_budget_alert") {
-    const threshold = Number(metadata.threshold || 0);
-    const usage = Number(metadata.usagePercent || 0);
-
-    if (threshold === 101 || usage > 100) {
-      return `Ngân sách nhóm đã vượt giới hạn (${usage.toFixed(0)}%).`;
-    }
-
-    return `Ngân sách nhóm đã đạt ${usage.toFixed(0)}% ngưỡng cảnh báo.`;
-  }
-
-  if (action === "group_transaction_created") {
-    return item.message || "Có giao dịch nhóm mới.";
-  }
-
-  if (action === "group_transaction_updated") {
-    return item.message || "Một giao dịch nhóm vừa được cập nhật.";
-  }
-
-  if (action === "group_transaction_deleted") {
-    return item.message || "Một giao dịch nhóm vừa được xóa.";
-  }
-
-  return item.message;
+  return {
+    icon: "notifications-outline",
+    color: ui.muted,
+    label: "Thông báo",
+  };
 }
 
 export default function NotificationsScreen() {
@@ -104,9 +86,13 @@ export default function NotificationsScreen() {
 
   const [items, setItems] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
+  const [markingAll, setMarkingAll] = useState(false);
+
+  const unreadCount = items.filter((item) => !item.isRead).length;
 
   const load = useCallback(async () => {
     try {
+      setLoading(true);
       const data = await getMyNotifications({ limit: 100 });
       setItems(Array.isArray(data) ? data : []);
     } catch (e) {
@@ -124,27 +110,21 @@ export default function NotificationsScreen() {
 
   const onRead = async (item: AppNotification) => {
     try {
-      if (!item.isRead) await markNotificationAsRead(item.id);
+      if (!item.isRead) {
+        await markNotificationAsRead(item.id);
+      }
 
       const action = item.metadata?.action;
-      const groupId = item.metadata?.groupId
-        ? Number(item.metadata.groupId)
-        : null;
 
       if (action === "group_invitation") {
         nav.navigate("GroupInvitations");
         return;
       }
 
-      if (
-        groupId &&
-        (action === "group_reminder" ||
-          action === "group_budget_alert" ||
-          action === "group_transaction_created" ||
-          action === "group_transaction_updated" ||
-          action === "group_transaction_deleted")
-      ) {
-        nav.navigate("GroupDetail", { groupId });
+      if (action === "group_reminder" && item.metadata?.groupId) {
+        nav.navigate("GroupDetail", {
+          groupId: Number(item.metadata.groupId),
+        });
         return;
       }
 
@@ -156,11 +136,14 @@ export default function NotificationsScreen() {
 
   const onReadAll = async () => {
     try {
+      setMarkingAll(true);
       await markAllNotificationsAsRead();
       Toast.show({ type: "success", text1: "Đã đọc tất cả thông báo" });
       load();
     } catch (e) {
       Toast.show({ type: "error", text1: getErrMsg(e) });
+    } finally {
+      setMarkingAll(false);
     }
   };
 
@@ -177,21 +160,67 @@ export default function NotificationsScreen() {
           <View style={{ flex: 1 }}>
             <Text style={[commonStyles.h1, { color: ui.text }]}>Thông báo</Text>
             <Text style={[commonStyles.h2, { color: ui.muted }]}>
-              Lời mời nhóm, giao dịch và cảnh báo ngân sách
+              Lời mời nhóm, nhắc nhở và cập nhật tài chính
+            </Text>
+          </View>
+        </View>
+
+        <View
+          style={[
+            styles.heroCard,
+            { backgroundColor: ui.card, borderColor: ui.border },
+            shadow,
+          ]}
+        >
+          <View style={styles.heroIcon}>
+            <Ionicons name="notifications-outline" size={24} color="#063B2B" />
+          </View>
+
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.heroLabel, { color: ui.muted }]}>
+              Trung tâm thông báo
+            </Text>
+            <Text style={[styles.heroValue, { color: ui.text }]}>
+              {unreadCount} thông báo chưa đọc
             </Text>
           </View>
 
           <Pressable
+            disabled={markingAll || unreadCount === 0}
             onPress={onReadAll}
-            style={[styles.readAllBtn, { backgroundColor: GREEN }]}
+            style={[
+              styles.readAllBtn,
+              {
+                backgroundColor: unreadCount > 0 ? GREEN : ui.input,
+                opacity: markingAll ? 0.7 : 1,
+              },
+            ]}
           >
-            <Text style={styles.readAllText}>Đọc hết</Text>
+            {markingAll ? (
+              <ActivityIndicator size="small" color="#063B2B" />
+            ) : (
+              <Text
+                style={[
+                  styles.readAllText,
+                  { color: unreadCount > 0 ? "#063B2B" : ui.muted },
+                ]}
+              >
+                Đọc hết
+              </Text>
+            )}
           </Pressable>
         </View>
+
+        <Text style={[commonStyles.sectionTitle, { color: ui.text }]}>
+          Gần đây
+        </Text>
 
         {loading ? (
           <View style={styles.center}>
             <ActivityIndicator color={GREEN} />
+            <Text style={[styles.loadingText, { color: ui.muted }]}>
+              Đang tải thông báo...
+            </Text>
           </View>
         ) : (
           <FlatList
@@ -199,70 +228,99 @@ export default function NotificationsScreen() {
             keyExtractor={(item) => String(item.id)}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{
-              paddingTop: 14,
               paddingBottom: insets.bottom + 90,
               flexGrow: items.length === 0 ? 1 : undefined,
             }}
             ListEmptyComponent={
               <View style={styles.emptyWrap}>
-                <Ionicons
-                  name="notifications-off-outline"
-                  size={56}
-                  color={ui.muted}
-                />
-                <Text style={[styles.emptyTitle, { color: ui.text }]}>
-                  Chưa có thông báo
-                </Text>
-                <Text style={[styles.emptyDesc, { color: ui.muted }]}>
-                  Các lời mời nhóm, giao dịch nhóm và cảnh báo ngân sách sẽ xuất
-                  hiện tại đây.
-                </Text>
-              </View>
-            }
-            renderItem={({ item }) => (
-              <Pressable
-                onPress={() => onRead(item)}
-                style={[
-                  styles.card,
-                  {
-                    backgroundColor: ui.card,
-                    borderColor: item.isRead ? ui.border : GREEN,
-                  },
-                  shadow,
-                ]}
-              >
-                <View style={[styles.iconBox, { backgroundColor: ui.input }]}>
+                <View
+                  style={[
+                    styles.emptyIcon,
+                    { backgroundColor: ui.card, borderColor: ui.border },
+                    shadow,
+                  ]}
+                >
                   <Ionicons
-                    name={getNotificationIcon(item) as any}
-                    size={22}
+                    name="notifications-off-outline"
+                    size={56}
                     color={GREEN}
                   />
                 </View>
 
-                <View style={{ flex: 1 }}>
-                  <View style={styles.titleRow}>
+                <Text style={[styles.emptyTitle, { color: ui.text }]}>
+                  Chưa có thông báo
+                </Text>
+
+                <Text style={[styles.emptyDesc, { color: ui.muted }]}>
+                  Lời mời vào nhóm và nhắc nhở sẽ hiển thị tại đây.
+                </Text>
+              </View>
+            }
+            renderItem={({ item }) => {
+              const visual = getNotificationVisual(item, ui);
+
+              return (
+                <Pressable
+                  onPress={() => onRead(item)}
+                  style={({ pressed }) => [
+                    styles.card,
+                    {
+                      backgroundColor: item.isRead ? ui.card : `${GREEN}12`,
+                      borderColor: item.isRead ? ui.border : `${GREEN}55`,
+                      opacity: pressed ? 0.92 : 1,
+                    },
+                    shadow,
+                  ]}
+                >
+                  <IconBubble
+                    icon={visual.icon}
+                    color={visual.color}
+                    size={48}
+                  />
+
+                  <View style={{ flex: 1 }}>
+                    <View style={styles.titleRow}>
+                      <Text
+                        style={[styles.title, { color: ui.text }]}
+                        numberOfLines={1}
+                      >
+                        {item.title || visual.label}
+                      </Text>
+
+                      {!item.isRead && <View style={styles.unreadDot} />}
+                    </View>
+
                     <Text
-                      style={[styles.title, { color: ui.text }]}
-                      numberOfLines={1}
+                      style={[styles.message, { color: ui.muted }]}
+                      numberOfLines={2}
                     >
-                      {item.title || "Thông báo"}
+                      {item.message}
                     </Text>
-                    {!item.isRead && <View style={styles.unreadDot} />}
+
+                    <View style={styles.metaRow}>
+                      <View
+                        style={[
+                          styles.typePill,
+                          { backgroundColor: `${visual.color}18` },
+                        ]}
+                      >
+                        <Text
+                          style={[styles.typeText, { color: visual.color }]}
+                        >
+                          {visual.label}
+                        </Text>
+                      </View>
+
+                      <Text style={[styles.time, { color: ui.subtle }]}>
+                        {formatTime(item.createdAt)}
+                      </Text>
+                    </View>
                   </View>
 
-                  <Text
-                    style={[styles.message, { color: ui.muted }]}
-                    numberOfLines={2}
-                  >
-                    {getNotificationSubtitle(item)}
-                  </Text>
-
-                  <Text style={[styles.time, { color: ui.muted }]}>
-                    {formatTime(item.createdAt)}
-                  </Text>
-                </View>
-              </Pressable>
-            )}
+                  <Ionicons name="chevron-forward" size={17} color={ui.muted} />
+                </Pressable>
+              );
+            }}
           />
         )}
       </View>
@@ -277,55 +335,128 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
   },
+  heroCard: {
+    marginTop: 14,
+    borderRadius: 26,
+    borderWidth: 1,
+    padding: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+  },
+  heroIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 20,
+    backgroundColor: GREEN,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroLabel: {
+    fontFamily: "Faustina_500Medium",
+    fontSize: 12.5,
+  },
+  heroValue: {
+    marginTop: 3,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 18,
+  },
   readAllBtn: {
     height: 36,
     borderRadius: 18,
     paddingHorizontal: 12,
     alignItems: "center",
     justifyContent: "center",
+    minWidth: 76,
   },
   readAllText: {
     fontFamily: "Faustina_700Bold",
-    color: "#063B2B",
-    fontSize: 12.5,
+    fontSize: 12,
   },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  loadingText: {
+    marginTop: 10,
+    fontFamily: "Faustina_500Medium",
+    fontSize: 13,
+  },
   card: {
-    borderRadius: 18,
+    borderRadius: 22,
     borderWidth: 1,
     padding: 13,
     marginBottom: 10,
     flexDirection: "row",
+    alignItems: "center",
     gap: 12,
   },
-  iconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 18,
+  titleRow: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    gap: 8,
   },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  title: { flex: 1, fontFamily: "Faustina_700Bold", fontSize: 15 },
-  unreadDot: { width: 8, height: 8, borderRadius: 999, backgroundColor: GREEN },
+  title: {
+    flex: 1,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 15,
+  },
+  unreadDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 999,
+    backgroundColor: "#EF4444",
+  },
   message: {
-    marginTop: 3,
+    marginTop: 4,
     fontFamily: "Faustina_400Regular",
     fontSize: 12.5,
     lineHeight: 17,
   },
-  time: { marginTop: 6, fontFamily: "Faustina_500Medium", fontSize: 11.5 },
+  metaRow: {
+    marginTop: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  typePill: {
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  typeText: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 10.5,
+  },
+  time: {
+    fontFamily: "Faustina_400Regular",
+    fontSize: 11.5,
+  },
   emptyWrap: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 24,
   },
-  emptyTitle: { marginTop: 14, fontFamily: "Faustina_700Bold", fontSize: 20 },
+  emptyIcon: {
+    width: 92,
+    height: 92,
+    borderRadius: 32,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyTitle: {
+    marginTop: 16,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 21,
+  },
   emptyDesc: {
     marginTop: 8,
-    textAlign: "center",
     fontFamily: "Faustina_400Regular",
+    fontSize: 13,
     lineHeight: 19,
+    textAlign: "center",
   },
 });

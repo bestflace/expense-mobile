@@ -30,7 +30,37 @@ export async function fetchCurrentBudget(): Promise<CurrentBudget | null> {
   const res = await api.get("/api/budgets/current");
   return (unwrap(res) ?? null) as CurrentBudget | null;
 }
+function normalizeBudget(raw: any): CurrentBudget | null {
+  if (!raw) return null;
 
+  return {
+    id: raw.id,
+    month: raw.month,
+    limitAmount: Number(raw.limitAmount ?? raw.limit_amount ?? 0),
+    alertThreshold: Number(raw.alertThreshold ?? raw.alert_threshold ?? 80),
+    notifyInApp: Boolean(raw.notifyInApp ?? raw.notify_in_app ?? true),
+    notifyEmail: Boolean(raw.notifyEmail ?? raw.notify_email ?? false),
+    spentThisMonth: Number(raw.spentThisMonth ?? raw.spent_this_month ?? 0),
+    percentage: Number(raw.percentage ?? 0),
+    isOverThreshold: Boolean(
+      raw.isOverThreshold ?? raw.is_over_threshold ?? false,
+    ),
+    isOverLimit: Boolean(raw.isOverLimit ?? raw.is_over_limit ?? false),
+    createdAt: raw.createdAt ?? raw.created_at,
+    updatedAt: raw.updatedAt ?? raw.updated_at,
+  } as CurrentBudget;
+}
+
+export async function fetchBudgetByMonth(
+  month: string,
+): Promise<CurrentBudget | null> {
+  const res = await api.get("/api/budgets/current", {
+    params: { month },
+  });
+
+  const raw = unwrap(res) ?? null;
+  return normalizeBudget(raw);
+}
 export async function fetchLatestBudgetFromHistory(): Promise<CurrentBudget | null> {
   const res = await api.get("/api/budgets/history", { params: { months: 6 } }); // lấy 6 cho chắc
   const data = unwrap(res);
@@ -38,12 +68,12 @@ export async function fetchLatestBudgetFromHistory(): Promise<CurrentBudget | nu
   const arr = Array.isArray(data)
     ? data
     : Array.isArray(data?.data)
-    ? data.data
-    : Array.isArray(data?.budgets)
-    ? data.budgets
-    : Array.isArray(data?.items)
-    ? data.items
-    : [];
+      ? data.data
+      : Array.isArray(data?.budgets)
+        ? data.budgets
+        : Array.isArray(data?.items)
+          ? data.items
+          : [];
 
   return arr?.[0] ?? null;
 }
@@ -97,7 +127,7 @@ export type BudgetAlert = {
  * @param days số ngày gần đây muốn lấy log (mặc định 30)
  */
 export async function fetchBudgetAlerts(
-  days: number = 30
+  days: number = 30,
 ): Promise<BudgetAlert[]> {
   const res = await api.get("/api/budgets/alerts", {
     params: { days },
@@ -106,8 +136,8 @@ export async function fetchBudgetAlerts(
   const arr = Array.isArray(data)
     ? data
     : Array.isArray(data?.data)
-    ? data.data
-    : [];
+      ? data.data
+      : [];
   return arr as BudgetAlert[];
 }
 const LAST_ALERT_KEY = "budget_last_inapp_alert_id";

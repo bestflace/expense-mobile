@@ -26,17 +26,30 @@ import {
   getGroupUi,
   getShadow,
   GREEN,
+  normalizeColor,
+  normalizeIcon,
 } from "./groupUi";
 import {
   deleteGroupTransaction,
   getGroupTransactions,
   GroupTransaction,
 } from "../../services/groupFinance";
+import IconBubble from "../../components/fintech/IconBubble";
+import FinAvatar from "../../components/fintech/FinAvatar";
 
 type Rt = RouteProp<GroupStackParamList, "GroupTransactions">;
 
 function formatMoney(value: number) {
   return Number(value || 0).toLocaleString("vi-VN") + " đ";
+}
+
+function formatDate(value?: string) {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${String(d.getDate()).padStart(2, "0")}/${String(
+    d.getMonth() + 1,
+  ).padStart(2, "0")}/${d.getFullYear()}`;
 }
 
 export default function GroupTransactionsScreen() {
@@ -62,8 +75,11 @@ export default function GroupTransactionsScreen() {
     .filter((x) => x.categoryType === "expense")
     .reduce((s, x) => s + Number(x.amount || 0), 0);
 
+  const balance = totalIncome - totalExpense;
+
   const load = useCallback(async () => {
     try {
+      setLoading(true);
       const data = await getGroupTransactions(groupId, { limit: 100 });
       setItems(Array.isArray(data) ? data : []);
     } catch (e) {
@@ -128,33 +144,64 @@ export default function GroupTransactionsScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.summaryRow}>
-          <View
+        <View
+          style={[
+            styles.heroCard,
+            { backgroundColor: ui.card, borderColor: ui.border },
+            shadow,
+          ]}
+        >
+          <Text style={[styles.heroLabel, { color: ui.muted }]}>
+            Chênh lệch thu chi nhóm
+          </Text>
+          <Text
             style={[
-              styles.sumBox,
-              { backgroundColor: ui.card, borderColor: ui.border },
-              shadow,
+              styles.heroValue,
+              { color: balance >= 0 ? ui.text : ui.danger },
             ]}
           >
-            <Text style={[styles.sumLabel, { color: ui.muted }]}>Thu</Text>
-            <Text style={[styles.sumValue, { color: GREEN }]}>
-              {formatMoney(totalIncome)}
-            </Text>
-          </View>
+            {balance >= 0 ? "+" : "-"}
+            {formatMoney(Math.abs(balance))}
+          </Text>
 
-          <View
-            style={[
-              styles.sumBox,
-              { backgroundColor: ui.card, borderColor: ui.border },
-              shadow,
-            ]}
-          >
-            <Text style={[styles.sumLabel, { color: ui.muted }]}>Chi</Text>
-            <Text style={[styles.sumValue, { color: "#EF4444" }]}>
-              {formatMoney(totalExpense)}
-            </Text>
+          <View style={styles.statsRow}>
+            <View
+              style={[
+                styles.statPill,
+                { backgroundColor: "rgba(78,236,165,0.16)" },
+              ]}
+            >
+              <Ionicons
+                name="arrow-down-circle-outline"
+                size={15}
+                color={GREEN}
+              />
+              <Text style={[styles.statText, { color: ui.text }]}>
+                Thu {formatMoney(totalIncome)}
+              </Text>
+            </View>
+
+            <View
+              style={[
+                styles.statPill,
+                { backgroundColor: "rgba(239,68,68,0.12)" },
+              ]}
+            >
+              <Ionicons
+                name="arrow-up-circle-outline"
+                size={15}
+                color={ui.danger}
+              />
+              <Text style={[styles.statText, { color: ui.text }]}>
+                Chi {formatMoney(totalExpense)}
+              </Text>
+            </View>
           </View>
         </View>
+
+        <Text style={[commonStyles.sectionTitle, { color: ui.text }]}>
+          Giao dịch gần đây
+        </Text>
 
         {loading ? (
           <View style={styles.center}>
@@ -166,7 +213,6 @@ export default function GroupTransactionsScreen() {
             keyExtractor={(item) => String(item.id)}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{
-              paddingTop: 12,
               paddingBottom: insets.bottom + 90,
               flexGrow: items.length === 0 ? 1 : undefined,
             }}
@@ -187,7 +233,14 @@ export default function GroupTransactionsScreen() {
             }
             renderItem={({ item }) => {
               const isIncome = item.categoryType === "income";
-              const sign = isIncome ? "+" : "-";
+              const categoryColor = normalizeColor(
+                item.categoryColor,
+                isIncome ? GREEN : "#F97316",
+              );
+              const categoryIcon = normalizeIcon(
+                item.categoryIcon,
+                isIncome ? "cash-outline" : "cart-outline",
+              );
 
               return (
                 <View
@@ -197,65 +250,87 @@ export default function GroupTransactionsScreen() {
                     shadow,
                   ]}
                 >
-                  <View
-                    style={[
-                      styles.txIcon,
-                      {
-                        backgroundColor: isIncome
-                          ? "rgba(78,236,165,0.25)"
-                          : "rgba(252,165,165,0.25)",
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={
-                        isIncome
-                          ? "arrow-down-circle-outline"
-                          : "arrow-up-circle-outline"
-                      }
-                      size={22}
-                      color={isIncome ? GREEN : "#EF4444"}
-                    />
-                  </View>
+                  <IconBubble
+                    icon={categoryIcon}
+                    color={categoryColor}
+                    size={48}
+                  />
 
                   <View style={{ flex: 1 }}>
-                    <Text
-                      style={[styles.txTitle, { color: ui.text }]}
-                      numberOfLines={1}
-                    >
-                      {item.description ||
-                        item.categoryName ||
-                        "Giao dịch nhóm"}
-                    </Text>
-                    <Text
-                      style={[styles.txMeta, { color: ui.muted }]}
-                      numberOfLines={1}
-                    >
-                      {item.walletName || "Ví nhóm"} •{" "}
-                      {item.categoryName || "Danh mục"} •{" "}
-                      {item.createdByName || "Thành viên"}
-                    </Text>
-                  </View>
+                    <View style={styles.txTop}>
+                      <Text
+                        style={[styles.txTitle, { color: ui.text }]}
+                        numberOfLines={1}
+                      >
+                        {item.description ||
+                          item.categoryName ||
+                          "Giao dịch nhóm"}
+                      </Text>
 
-                  <View style={{ alignItems: "flex-end", gap: 6 }}>
-                    <Text
-                      style={[
-                        styles.amount,
-                        { color: isIncome ? GREEN : "#EF4444" },
-                      ]}
-                    >
-                      {sign}
-                      {formatMoney(item.amount)}
-                    </Text>
+                      <Text
+                        style={[
+                          styles.amount,
+                          { color: isIncome ? GREEN : ui.danger },
+                        ]}
+                      >
+                        {isIncome ? "+" : "-"}
+                        {formatMoney(item.amount)}
+                      </Text>
+                    </View>
 
-                    <Pressable onPress={() => onDelete(item)} hitSlop={8}>
-                      <Ionicons
-                        name="trash-outline"
-                        size={18}
-                        color={ui.muted}
+                    <View style={styles.metaRow}>
+                      <View
+                        style={[
+                          styles.walletChip,
+                          {
+                            backgroundColor: item.walletColor
+                              ? `${item.walletColor}22`
+                              : ui.input,
+                          },
+                        ]}
+                      >
+                        <Ionicons
+                          name={
+                            normalizeIcon(
+                              item.walletIcon,
+                              "wallet-outline",
+                            ) as any
+                          }
+                          size={12}
+                          color={normalizeColor(item.walletColor, GREEN)}
+                        />
+                        <Text style={[styles.walletText, { color: ui.text }]}>
+                          {item.walletName || "Ví nhóm"}
+                        </Text>
+                      </View>
+
+                      <Text style={[styles.dateText, { color: ui.muted }]}>
+                        {formatDate(item.txDate)}
+                      </Text>
+                    </View>
+
+                    <View style={styles.creatorRow}>
+                      <FinAvatar
+                        uri={item.createdByAvatarUrl}
+                        name={item.createdByName}
+                        size={22}
+                        bg={ui.input}
+                        textColor={GREEN}
+                        borderColor={ui.border}
                       />
-                    </Pressable>
+                      <Text style={[styles.creatorText, { color: ui.muted }]}>
+                        {item.createdByName || "Thành viên"}
+                      </Text>
+                    </View>
                   </View>
+
+                  <Pressable onPress={() => onDelete(item)} hitSlop={8}>
+                    <Ionicons
+                      name="trash-outline"
+                      size={18}
+                      color={ui.subtle}
+                    />
+                  </Pressable>
                 </View>
               );
             }}
@@ -280,18 +355,43 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  summaryRow: { marginTop: 14, flexDirection: "row", gap: 12 },
-  sumBox: {
-    flex: 1,
-    borderRadius: 18,
+  heroCard: {
+    marginTop: 14,
+    borderRadius: 24,
     borderWidth: 1,
-    padding: 14,
+    padding: 16,
   },
-  sumLabel: { fontFamily: "Faustina_500Medium", fontSize: 12.5 },
-  sumValue: { marginTop: 4, fontFamily: "Faustina_700Bold", fontSize: 16 },
+  heroLabel: {
+    fontFamily: "Faustina_500Medium",
+    fontSize: 12.5,
+  },
+  heroValue: {
+    marginTop: 4,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 27,
+    letterSpacing: -0.4,
+  },
+  statsRow: {
+    marginTop: 14,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  statPill: {
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  statText: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 11.5,
+  },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   txCard: {
-    borderRadius: 18,
+    borderRadius: 22,
     borderWidth: 1,
     padding: 13,
     marginBottom: 10,
@@ -299,23 +399,64 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
   },
-  txIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 18,
+  txTop: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    gap: 10,
   },
-  txTitle: { fontFamily: "Faustina_700Bold", fontSize: 14.5 },
-  txMeta: { marginTop: 3, fontFamily: "Faustina_400Regular", fontSize: 12 },
-  amount: { fontFamily: "Faustina_700Bold", fontSize: 13 },
+  txTitle: {
+    flex: 1,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 14.5,
+  },
+  amount: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 13.5,
+  },
+  metaRow: {
+    marginTop: 7,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  walletChip: {
+    maxWidth: 150,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  walletText: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 10.5,
+  },
+  dateText: {
+    fontFamily: "Faustina_400Regular",
+    fontSize: 11.5,
+  },
+  creatorRow: {
+    marginTop: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  creatorText: {
+    fontFamily: "Faustina_400Regular",
+    fontSize: 11.5,
+  },
   emptyWrap: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 24,
   },
-  emptyTitle: { marginTop: 14, fontFamily: "Faustina_700Bold", fontSize: 20 },
+  emptyTitle: {
+    marginTop: 14,
+    fontFamily: "Faustina_700Bold",
+    fontSize: 20,
+  },
   emptyDesc: {
     marginTop: 8,
     textAlign: "center",

@@ -1,4 +1,3 @@
-// src/components/chatbot/ChatbotModal.tsx
 import React, {
   useCallback,
   useEffect,
@@ -10,6 +9,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Image,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
@@ -19,8 +19,8 @@ import {
   Text,
   TextInput,
   View,
-  Image,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -40,20 +40,24 @@ type UiMessage = {
   sender: Sender;
   content: string;
   created_at?: string;
-
   _tempId?: string;
   _pending?: boolean;
   _typing?: boolean;
   _display?: string;
 };
 
-type Props = { visible: boolean; onClose: () => void };
+type Props = {
+  visible: boolean;
+  onClose: () => void;
+};
 
-const SUGGESTIONS: string[] = [
-  "Tháng này chi tiêu bao nhiêu",
-  "Tháng này thu nhập bao nhiêu",
-  "Tháng này chi bao nhiêu cho danh mục 'Ăn uống'",
-  "Top 3 giao dịch chi tiêu lớn nhất tháng này",
+const GREEN = "#4EECA5";
+
+const SUGGESTIONS = [
+  "Tháng này chi tiêu bao nhiêu?",
+  "Top 3 khoản chi lớn nhất",
+  "Tôi chi bao nhiêu cho ăn uống?",
+  "Gợi ý tiết kiệm tháng này",
 ];
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL || "";
@@ -61,16 +65,27 @@ const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL || "";
 function nowIso() {
   return new Date().toISOString();
 }
+
 function makeTempId() {
   return `tmp_${Date.now()}_${Math.random().toString(16).slice(2)}`;
 }
 
 function normalizeAvatarUri(uri?: string | null) {
   if (!uri) return "";
-  const u = String(uri);
-  if (u.startsWith("http://") || u.startsWith("https://")) return u;
-  if (u.startsWith("/")) return `${API_BASE_URL}${u}`;
-  return u;
+  const clean = String(uri).trim();
+  if (!clean) return "";
+  if (clean.startsWith("http://") || clean.startsWith("https://")) return clean;
+  if (clean.startsWith("/")) return `${API_BASE_URL}${clean}`;
+  return clean;
+}
+
+function formatTime(value?: string) {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${String(d.getHours()).padStart(2, "0")}:${String(
+    d.getMinutes(),
+  ).padStart(2, "0")}`;
 }
 
 export default function ChatbotModal({ visible, onClose }: Props) {
@@ -78,39 +93,43 @@ export default function ChatbotModal({ visible, onClose }: Props) {
   const { mode } = useTheme();
   const isDark = mode === "dark";
 
-  const palette = useMemo(() => {
-    const headerGradient: [string, string, string] = isDark
-      ? ["#064E3B", "#047857", "#16A34A"]
-      : ["#22C55E", "#16A34A", "#0F766E"];
-
-    return {
-      backdrop: "rgba(15,23,42,0.55)",
-      panelBg: isDark ? "#020617" : "#FFFFFF",
-      panelBorder: isDark ? "rgba(148,163,184,0.45)" : "rgba(15,23,42,0.08)",
-      bodyBg: isDark ? "#020617" : "#F5F7FB",
-      divider: isDark ? "rgba(30,41,59,1)" : "rgba(226,232,240,0.9)",
-      chipBg: isDark ? "rgba(15,23,42,0.95)" : "#FFFFFF",
-      chipBorder: isDark ? "rgba(148,163,184,0.45)" : "rgba(15,23,42,0.08)",
-      chipActiveBg: "rgba(52,211,153,0.16)",
-      chipActiveBorder: "rgba(52,211,153,0.45)",
-      text: isDark ? "#E5E7EB" : "#111827",
-      textSub: isDark ? "#9CA3AF" : "#64748B",
-      textMuted: isDark ? "#6B7280" : "#98A2B3",
-      botBubbleBg: isDark ? "rgba(15,23,42,0.96)" : "#FFFFFF",
-      botBubbleBorder: isDark ? "rgba(148,163,184,0.5)" : "#E5E7EB",
-      userBubbleBg: isDark ? "#16A34A" : "#0F766E",
-      headerGradient,
-      headerLogoBg: "rgba(34,197,94,1)",
-      headerSubText: "rgba(226,232,240,0.95)",
-      suggestBg: isDark ? "rgba(15,23,42,0.98)" : "rgba(249,250,251,1)",
-      suggestBorder: isDark ? "rgba(31,41,55,1)" : "rgba(226,232,240,1)",
-      suggestPillBg: isDark ? "rgba(15,118,110,0.75)" : "#0F766E",
-      inputBg: isDark ? "rgba(15,23,42,0.95)" : "#F2F4F7",
-      inputBorder: isDark ? "rgba(148,163,184,0.5)" : "rgba(15,23,42,0.12)",
-    };
+  const ui = useMemo(() => {
+    return isDark
+      ? {
+          backdrop: "rgba(2,6,23,0.72)",
+          panel: "#020617",
+          card: "rgba(15,23,42,0.98)",
+          card2: "rgba(30,41,59,0.82)",
+          input: "rgba(30,41,59,0.94)",
+          text: "rgba(248,250,252,0.98)",
+          muted: "rgba(148,163,184,0.86)",
+          subtle: "rgba(148,163,184,0.55)",
+          border: "rgba(148,163,184,0.26)",
+          botBubble: "rgba(15,23,42,0.96)",
+          botBorder: "rgba(148,163,184,0.22)",
+          userText: "#063B2B",
+          bodyBg: "#020617",
+        }
+      : {
+          backdrop: "rgba(15,23,42,0.42)",
+          panel: "#F3F6F5",
+          card: "#FFFFFF",
+          card2: "#F8FAFC",
+          input: "#EEF3F1",
+          text: "#0F172A",
+          muted: "rgba(15,23,42,0.58)",
+          subtle: "rgba(15,23,42,0.36)",
+          border: "rgba(15,23,42,0.08)",
+          botBubble: "#FFFFFF",
+          botBorder: "rgba(15,23,42,0.08)",
+          userText: "#063B2B",
+          bodyBg: "#F3F6F5",
+        };
   }, [isDark]);
 
   const listRef = useRef<FlatList<UiMessage>>(null);
+  const typeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const hasLoadedRef = useRef(false);
 
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<UiMessage[]>([]);
@@ -118,11 +137,7 @@ export default function ChatbotModal({ visible, onClose }: Props) {
   const [sending, setSending] = useState(false);
   const [text, setText] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(true);
-
   const [me, setMe] = useState<Me | null>(null);
-
-  const typeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const hasLoadedRef = useRef(false);
 
   const userAvatar = useMemo(() => {
     const raw =
@@ -130,6 +145,7 @@ export default function ChatbotModal({ visible, onClose }: Props) {
       (me as any)?.avatarUrl ??
       (me as any)?.avatar ??
       null;
+
     return normalizeAvatarUri(raw);
   }, [me]);
 
@@ -138,14 +154,15 @@ export default function ChatbotModal({ visible, onClose }: Props) {
       (me as any)?.user_name ??
       (me as any)?.fullName ??
       (me as any)?.email ??
-      "";
-    return src ? String(src).trim()[0]?.toUpperCase() ?? "U" : "U";
+      "U";
+
+    return String(src).trim()[0]?.toUpperCase() || "U";
   }, [me]);
 
   const scrollToEnd = useCallback(() => {
-    requestAnimationFrame(() =>
-      listRef.current?.scrollToEnd({ animated: true })
-    );
+    requestAnimationFrame(() => {
+      listRef.current?.scrollToEnd({ animated: true });
+    });
   }, []);
 
   const clearTypewriter = useCallback(() => {
@@ -158,22 +175,28 @@ export default function ChatbotModal({ visible, onClose }: Props) {
   const runTypewriter = useCallback(
     (fullText: string, msgTempId: string) => {
       clearTypewriter();
+
       let i = 0;
-      const speed = fullText.length > 280 ? 8 : 14;
+      const speed = fullText.length > 280 ? 7 : 13;
 
       typeTimerRef.current = setInterval(() => {
         i += 1;
+
         setMessages((prev) =>
           prev.map((m) =>
             m._tempId === msgTempId
-              ? { ...m, _display: fullText.slice(0, i) }
-              : m
-          )
+              ? {
+                  ...m,
+                  _display: fullText.slice(0, i),
+                }
+              : m,
+          ),
         );
+
         if (i >= fullText.length) clearTypewriter();
       }, speed);
     },
-    [clearTypewriter]
+    [clearTypewriter],
   );
 
   const seedWelcome = useCallback(() => {
@@ -181,9 +204,9 @@ export default function ChatbotModal({ visible, onClose }: Props) {
       {
         sender: "assistant",
         content:
-          "Chào bạn! Mình là trợ lý tài chính của BudgetF. Hãy hỏi mình về chi tiêu, ví, danh mục… nhé 💸",
+          "Chào bạn, mình là trợ lý tài chính BudgetF. Bạn có thể hỏi mình về chi tiêu, ví, danh mục hoặc cách tiết kiệm nhé.",
         _display:
-          "Chào bạn! Mình là trợ lý tài chính của BudgetF. Hãy hỏi mình về chi tiêu, ví, danh mục… nhé 💸",
+          "Chào bạn, mình là trợ lý tài chính BudgetF. Bạn có thể hỏi mình về chi tiêu, ví, danh mục hoặc cách tiết kiệm nhé.",
         created_at: nowIso(),
       },
     ]);
@@ -191,6 +214,7 @@ export default function ChatbotModal({ visible, onClose }: Props) {
 
   const loadLatestSession = useCallback(async () => {
     setLoading(true);
+
     try {
       const sessions = await listChatSessions();
       const latest = sessions?.[0];
@@ -202,6 +226,7 @@ export default function ChatbotModal({ visible, onClose }: Props) {
       }
 
       setSessionId(latest.id);
+
       const detail = await getChatSession(latest.id);
 
       const msgs: UiMessage[] = (detail.messages ?? []).map((m: any) => ({
@@ -219,7 +244,7 @@ export default function ChatbotModal({ visible, onClose }: Props) {
       Alert.alert("Lỗi", e?.message ?? "Không tải được lịch sử chat.");
     } finally {
       setLoading(false);
-      setTimeout(scrollToEnd, 50);
+      setTimeout(scrollToEnd, 80);
     }
   }, [scrollToEnd, seedWelcome]);
 
@@ -230,19 +255,16 @@ export default function ChatbotModal({ visible, onClose }: Props) {
       if (!hasLoadedRef.current) {
         hasLoadedRef.current = true;
 
-        // Tải song song: profile (avatar) + session chat mới nhất
         (async () => {
           try {
-            const [meRes] = await Promise.all([fetchMe().catch(() => null)]);
-            if (meRes) setMe(meRes);
-          } catch {
-            // ignore avatar error
+            const profile = await fetchMe().catch(() => null);
+            if (profile) setMe(profile);
           } finally {
             loadLatestSession();
           }
         })();
       } else {
-        setTimeout(scrollToEnd, 50);
+        setTimeout(scrollToEnd, 80);
       }
     } else {
       clearTypewriter();
@@ -255,13 +277,16 @@ export default function ChatbotModal({ visible, onClose }: Props) {
   };
 
   const startNewChat = () => {
+    clearTypewriter();
     setSessionId(null);
+    setShowSuggestions(true);
     seedWelcome();
-    setTimeout(scrollToEnd, 50);
+    setTimeout(scrollToEnd, 80);
   };
 
   const appendTypingBubble = () => {
     const id = makeTempId();
+
     setMessages((prev) => [
       ...prev,
       {
@@ -272,19 +297,13 @@ export default function ChatbotModal({ visible, onClose }: Props) {
         created_at: nowIso(),
       },
     ]);
-    setTimeout(scrollToEnd, 10);
+
+    setTimeout(scrollToEnd, 40);
     return id;
   };
 
   const removeTypingBubble = (typingId: string) => {
     setMessages((prev) => prev.filter((m) => m._tempId !== typingId));
-  };
-
-  const handleSuggestionClick = (s: string) => {
-    setText(s);
-    setTimeout(() => {
-      send(s);
-    }, 0);
   };
 
   const send = useCallback(
@@ -294,8 +313,10 @@ export default function ChatbotModal({ visible, onClose }: Props) {
 
       Keyboard.dismiss();
       setText("");
+      setShowSuggestions(false);
 
       const userId = makeTempId();
+
       setMessages((prev) => [
         ...prev,
         {
@@ -307,20 +328,31 @@ export default function ChatbotModal({ visible, onClose }: Props) {
           created_at: nowIso(),
         },
       ]);
-      setTimeout(scrollToEnd, 10);
+
+      setTimeout(scrollToEnd, 40);
 
       setSending(true);
       const typingId = appendTypingBubble();
 
       try {
-        const res = await askChatbot({ message: question, sessionId });
-        if (res.sessionId && res.sessionId !== sessionId)
+        const res = await askChatbot({
+          message: question,
+          sessionId,
+        });
+
+        if (res.sessionId && res.sessionId !== sessionId) {
           setSessionId(res.sessionId);
+        }
 
         setMessages((prev) =>
           prev.map((m) =>
-            m._tempId === userId ? { ...m, _pending: false } : m
-          )
+            m._tempId === userId
+              ? {
+                  ...m,
+                  _pending: false,
+                }
+              : m,
+          ),
         );
 
         removeTypingBubble(typingId);
@@ -339,56 +371,64 @@ export default function ChatbotModal({ visible, onClose }: Props) {
             created_at: nowIso(),
           },
         ]);
-        setTimeout(scrollToEnd, 10);
 
+        setTimeout(scrollToEnd, 40);
         runTypewriter(reply, botId);
       } catch (e: any) {
         removeTypingBubble(typingId);
+
         setMessages((prev) =>
           prev.map((m) =>
-            m._tempId === userId ? { ...m, _pending: false } : m
-          )
+            m._tempId === userId
+              ? {
+                  ...m,
+                  _pending: false,
+                }
+              : m,
+          ),
         );
+
         Alert.alert("Lỗi", e?.message ?? "Không gửi được tin nhắn.");
       } finally {
         setSending(false);
       }
     },
-    [runTypewriter, scrollToEnd, sending, sessionId, text]
+    [appendTypingBubble, runTypewriter, scrollToEnd, sending, sessionId, text],
   );
 
-  const headerPadTop = useMemo(
-    () => Math.max(10, insets.top * 0.25),
-    [insets.top]
-  );
-
-  /** Avatars */
   const BotAvatar = () => (
-    <View style={styles.avatarWrapBot}>
-      <LinearGradient
-        colors={["#22C55E", "#16A34A", "#0F766E"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.avatarGradient}
-      >
-        <Text style={styles.avatarBotText}>BF</Text>
-      </LinearGradient>
-    </View>
+    <LinearGradient
+      colors={["#4EECA5", "#22C55E", "#0F766E"]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={styles.botAvatar}
+    >
+      <Ionicons name="sparkles-outline" size={15} color="#063B2B" />
+    </LinearGradient>
   );
 
   const UserAvatar = () => {
     if (userAvatar) {
       return (
-        <View style={styles.avatarWrapUser}>
+        <View style={[styles.userAvatar, { borderColor: ui.border }]}>
           <Image source={{ uri: userAvatar }} style={styles.avatarImg} />
         </View>
       );
     }
+
     return (
-      <View style={styles.avatarWrapUser}>
-        <View style={styles.avatarFallback}>
-          <Text style={styles.avatarFallbackText}>{userInitial}</Text>
-        </View>
+      <View
+        style={[
+          styles.userAvatar,
+          {
+            backgroundColor: ui.input,
+            borderColor: ui.border,
+          },
+        ]}
+      >
+        <Text style={[styles.userInitial, { color: GREEN }]}>
+          {userInitial}
+        </Text>
       </View>
     );
   };
@@ -398,18 +438,19 @@ export default function ChatbotModal({ visible, onClose }: Props) {
 
     if (item._typing) {
       return (
-        <View style={[styles.row, styles.rowLeft]}>
+        <View style={[styles.messageRow, styles.leftRow]}>
           <BotAvatar />
+
           <View
             style={[
-              styles.bubble,
+              styles.botBubble,
               {
-                backgroundColor: palette.botBubbleBg,
-                borderColor: palette.botBubbleBorder,
+                backgroundColor: ui.botBubble,
+                borderColor: ui.botBorder,
               },
             ]}
           >
-            <TypingDots />
+            <TypingDots color={ui.muted} />
           </View>
         </View>
       );
@@ -419,56 +460,37 @@ export default function ChatbotModal({ visible, onClose }: Props) {
 
     if (isUser) {
       return (
-        <View style={[styles.row, styles.rowRight]}>
-          <View
-            style={[
-              styles.bubble,
-              {
-                backgroundColor: palette.userBubbleBg,
-                borderColor: "transparent",
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.msgText,
-                {
-                  color: "#F9FAFB",
-                  fontFamily: "Faustina_600SemiBold",
-                },
-              ]}
-            >
-              {shown}
-            </Text>
+        <View style={[styles.messageRow, styles.rightRow]}>
+          <View style={styles.userBubble}>
+            <Text style={styles.userMessage}>{shown}</Text>
+
+            <Text style={styles.userTime}>{formatTime(item.created_at)}</Text>
           </View>
+
           <UserAvatar />
         </View>
       );
     }
 
-    // assistant / system -> hiển thị như bot
     return (
-      <View style={[styles.row, styles.rowLeft]}>
+      <View style={[styles.messageRow, styles.leftRow]}>
         <BotAvatar />
+
         <View
           style={[
-            styles.bubble,
+            styles.botBubble,
             {
-              backgroundColor: palette.botBubbleBg,
-              borderColor: palette.botBubbleBorder,
+              backgroundColor: ui.botBubble,
+              borderColor: ui.botBorder,
             },
           ]}
         >
-          <Text
-            style={[
-              styles.msgText,
-              {
-                color: palette.text,
-                fontFamily: "Faustina_400Regular",
-              },
-            ]}
-          >
-            {shown}
+          <Text style={[styles.botName, { color: GREEN }]}>BudgetF AI</Text>
+
+          <Text style={[styles.botMessage, { color: ui.text }]}>{shown}</Text>
+
+          <Text style={[styles.botTime, { color: ui.subtle }]}>
+            {formatTime(item.created_at)}
           </Text>
         </View>
       </View>
@@ -483,7 +505,7 @@ export default function ChatbotModal({ visible, onClose }: Props) {
       onRequestClose={close}
     >
       <Pressable
-        style={[styles.backdrop, { backgroundColor: palette.backdrop }]}
+        style={[styles.backdrop, { backgroundColor: ui.backdrop }]}
         onPress={close}
       />
 
@@ -495,120 +517,97 @@ export default function ChatbotModal({ visible, onClose }: Props) {
           style={[
             styles.panel,
             {
-              paddingBottom: 12 + insets.bottom,
-              backgroundColor: palette.panelBg,
-              borderColor: palette.panelBorder,
+              backgroundColor: ui.panel,
+              borderColor: ui.border,
+              paddingBottom: Math.max(insets.bottom, 10),
             },
           ]}
         >
-          {/* HEADER */}
           <LinearGradient
-            colors={palette.headerGradient}
+            colors={["#4EECA5", "#22C55E", "#0F766E"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
-            style={[styles.header, { paddingTop: headerPadTop }]}
+            style={styles.header}
           >
-            <View
-              style={[
-                styles.logoBox,
-                {
-                  backgroundColor: palette.headerLogoBg,
-                  borderColor: "rgba(248,250,252,0.35)",
-                },
-              ]}
-            >
-              <Text style={styles.logoText}>BF</Text>
+            <View style={styles.headerIcon}>
+              <Ionicons name="chatbubbles" size={20} color="#063B2B" />
             </View>
 
             <View style={{ flex: 1 }}>
-              <Text style={styles.headerTitle}>BudgetF Chatbot</Text>
-              <Text
-                style={[styles.headerSub, { color: palette.headerSubText }]}
-              >
-                Hỏi nhanh về chi tiêu, ví, danh mục…
-              </Text>
+              <Text style={styles.headerTitle}>BudgetF AI</Text>
+              <View style={styles.statusRow}>
+                <View style={styles.onlineDot} />
+                <Text style={styles.headerSub}>Trợ lý tài chính cá nhân</Text>
+              </View>
             </View>
 
-            <Pressable
-              onPress={startNewChat}
-              style={({ pressed }) => [
-                styles.headerPill,
-                { opacity: pressed ? 0.9 : 1 },
-              ]}
-            >
-              <Text style={styles.headerPillText}>Mới</Text>
+            <Pressable onPress={startNewChat} style={styles.headerBtn}>
+              <Ionicons name="refresh-outline" size={17} color="#063B2B" />
             </Pressable>
 
-            <Pressable onPress={close} style={styles.closeBtn}>
-              <Text style={styles.closeText}>✕</Text>
+            <Pressable onPress={close} style={styles.headerBtn}>
+              <Ionicons name="close" size={18} color="#063B2B" />
             </Pressable>
           </LinearGradient>
 
-          {/* SUGGESTIONS */}
           <View
-            style={[
-              styles.suggestBox,
-              {
-                backgroundColor: palette.suggestBg,
-                borderBottomColor: palette.suggestBorder,
-              },
-            ]}
+            style={[styles.suggestionArea, { borderBottomColor: ui.border }]}
           >
-            <View style={styles.suggestHeader}>
-              <View style={styles.suggestTitleRow}>
-                <Text style={styles.sparkle}>✦</Text>
-                <Text style={[styles.suggestTitle, { color: palette.textSub }]}>
-                  Bạn có thể hỏi:
-                </Text>
-              </View>
+            <View style={styles.suggestionTop}>
+              <Text style={[styles.suggestionTitle, { color: ui.text }]}>
+                Gợi ý nhanh
+              </Text>
 
               <Pressable
-                onPress={() => setShowSuggestions((p) => !p)}
-                style={({ pressed }) => [
-                  styles.chevBtn,
+                onPress={() => setShowSuggestions((prev) => !prev)}
+                style={[
+                  styles.collapseBtn,
                   {
-                    borderColor: palette.panelBorder,
-                    backgroundColor: isDark
-                      ? "rgba(15,23,42,0.8)"
-                      : "rgba(226,232,240,0.8)",
-                    opacity: pressed ? 0.85 : 1,
+                    backgroundColor: ui.input,
+                    borderColor: ui.border,
                   },
                 ]}
               >
-                <Text style={[styles.chevText, { color: palette.text }]}>
-                  {showSuggestions ? "˄" : "˅"}
-                </Text>
+                <Ionicons
+                  name={showSuggestions ? "chevron-up" : "chevron-down"}
+                  size={15}
+                  color={ui.muted}
+                />
               </Pressable>
             </View>
 
-            {showSuggestions ? (
-              <View style={styles.suggestList}>
-                {SUGGESTIONS.map((s) => (
+            {showSuggestions && (
+              <View style={styles.suggestionList}>
+                {SUGGESTIONS.map((item) => (
                   <Pressable
-                    key={s}
-                    onPress={() => handleSuggestionClick(s)}
+                    key={item}
+                    onPress={() => send(item)}
                     style={({ pressed }) => [
-                      styles.suggestPill,
+                      styles.suggestionChip,
                       {
-                        backgroundColor: palette.suggestPillBg,
-                        opacity: pressed ? 0.9 : 1,
+                        backgroundColor: pressed
+                          ? "rgba(78,236,165,0.28)"
+                          : "rgba(78,236,165,0.15)",
+                        borderColor: "rgba(78,236,165,0.34)",
                       },
                     ]}
                   >
-                    <Text style={styles.suggestPillText}>{s}</Text>
+                    <Ionicons name="flash-outline" size={13} color={GREEN} />
+                    <Text style={[styles.suggestionText, { color: ui.text }]}>
+                      {item}
+                    </Text>
                   </Pressable>
                 ))}
               </View>
-            ) : null}
+            )}
           </View>
 
-          {/* BODY */}
-          <View style={[styles.body, { backgroundColor: palette.bodyBg }]}>
+          <View style={[styles.body, { backgroundColor: ui.bodyBg }]}>
             {loading ? (
               <View style={styles.loadingWrap}>
-                <ActivityIndicator />
-                <Text style={[styles.loadingText, { color: palette.textSub }]}>
-                  Đang tải hội thoại…
+                <ActivityIndicator color={GREEN} />
+                <Text style={[styles.loadingText, { color: ui.muted }]}>
+                  Đang tải hội thoại...
                 </Text>
               </View>
             ) : (
@@ -619,59 +618,66 @@ export default function ChatbotModal({ visible, onClose }: Props) {
                   item.id ?? item._tempId ?? String(idx)
                 }
                 renderItem={renderItem}
+                showsVerticalScrollIndicator={false}
                 contentContainerStyle={styles.listContent}
                 onContentSizeChange={scrollToEnd}
               />
             )}
           </View>
 
-          {/* INPUT */}
           <View
             style={[
-              styles.inputRow,
+              styles.inputBar,
               {
-                backgroundColor: palette.panelBg,
-                borderTopColor: palette.panelBorder,
+                backgroundColor: ui.panel,
+                borderTopColor: ui.border,
               },
             ]}
           >
-            <TextInput
-              value={text}
-              onChangeText={setText}
-              placeholder="Nhập câu hỏi của bạn..."
-              placeholderTextColor={palette.textMuted}
+            <View
               style={[
-                styles.input,
+                styles.inputWrap,
                 {
-                  backgroundColor: palette.inputBg,
-                  borderColor: palette.inputBorder,
-                  color: palette.text,
+                  backgroundColor: ui.input,
+                  borderColor: ui.border,
                 },
               ]}
-              returnKeyType="send"
-              onSubmitEditing={() => send()}
-              multiline
-            />
-
-            <Pressable
-              onPress={() => send()}
-              disabled={!text.trim() || sending}
-              style={({ pressed }) => [
-                styles.sendBtnWrap,
-                (!text.trim() || sending) && { opacity: 0.5 },
-                pressed && { transform: [{ scale: 0.97 }] },
-              ]}
             >
-              <LinearGradient
-                colors={palette.headerGradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.sendBtn}
+              <TextInput
+                value={text}
+                onChangeText={setText}
+                placeholder="Hỏi về chi tiêu của bạn..."
+                placeholderTextColor={ui.muted}
+                multiline
+                returnKeyType="send"
+                onSubmitEditing={() => send()}
+                style={[styles.input, { color: ui.text }]}
+              />
+
+              <Pressable
+                onPress={() => send()}
+                disabled={!text.trim() || sending}
+                style={[
+                  styles.sendBtn,
+                  {
+                    backgroundColor: text.trim()
+                      ? GREEN
+                      : "rgba(148,163,184,0.18)",
+                    opacity: sending ? 0.65 : 1,
+                  },
+                ]}
               >
-                <Text style={styles.sendBtnText}>Gửi</Text>
-                <Text style={styles.sendArrow}>➤</Text>
-              </LinearGradient>
-            </Pressable>
+                {sending ? (
+                  <ActivityIndicator size="small" color="#063B2B" />
+                ) : (
+                  <Ionicons
+                    name="send"
+                    size={17}
+                    color={text.trim() ? "#063B2B" : ui.muted}
+                  />
+                )}
+              </Pressable>
+            </View>
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -685,268 +691,242 @@ const styles = StyleSheet.create({
   },
   wrap: {
     position: "absolute",
-    left: 14,
-    right: 14,
-    bottom: 14,
-    top: 80,
+    left: 12,
+    right: 12,
+    top: 72,
+    bottom: 12,
   },
   panel: {
     flex: 1,
-    borderRadius: 24,
+    borderRadius: 28,
     overflow: "hidden",
     borderWidth: 1,
     shadowColor: "#000",
-    shadowOpacity: 0.24,
-    shadowRadius: 22,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 12,
+    shadowOpacity: 0.26,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 12 },
+    elevation: 14,
   },
-
-  /** HEADER */
   header: {
     paddingHorizontal: 14,
-    paddingBottom: 12,
+    paddingTop: 14,
+    paddingBottom: 14,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
   },
-  logoBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 14,
-    borderWidth: 1,
-    justifyContent: "center",
+  headerIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 17,
+    backgroundColor: "rgba(255,255,255,0.38)",
     alignItems: "center",
-  },
-  logoText: {
-    color: "#F9FAFB",
-    fontWeight: "900",
-    fontSize: 13,
+    justifyContent: "center",
   },
   headerTitle: {
-    color: "#F9FAFB",
-    fontWeight: "900",
-    fontSize: 16,
     fontFamily: "Faustina_700Bold",
+    fontSize: 18,
+    color: "#063B2B",
+    letterSpacing: -0.2,
+  },
+  statusRow: {
+    marginTop: 2,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  onlineDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 99,
+    backgroundColor: "#063B2B",
   },
   headerSub: {
-    marginTop: 2,
+    fontFamily: "Faustina_500Medium",
     fontSize: 12,
-    fontFamily: "Faustina_400Regular",
+    color: "rgba(6,59,43,0.76)",
   },
-  headerPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "rgba(248,250,252,0.6)",
-    backgroundColor: "rgba(15,23,42,0.16)",
-  },
-  headerPillText: {
-    color: "#F9FAFB",
-    fontWeight: "700",
-    fontSize: 12,
-    fontFamily: "Faustina_600SemiBold",
-  },
-  closeBtn: {
-    marginLeft: 8,
-    width: 30,
-    height: 30,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "rgba(248,250,252,0.5)",
-    backgroundColor: "rgba(15,23,42,0.3)",
-    justifyContent: "center",
+  headerBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "rgba(255,255,255,0.36)",
     alignItems: "center",
+    justifyContent: "center",
   },
-  closeText: {
-    color: "#F9FAFB",
-    fontWeight: "900",
-    fontSize: 13,
-  },
-
-  /** SUGGESTIONS */
-  suggestBox: {
+  suggestionArea: {
     paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 10,
+    paddingVertical: 11,
     borderBottomWidth: 1,
   },
-  suggestHeader: {
+  suggestionTop: {
     flexDirection: "row",
+    alignItems: "center",
     justifyContent: "space-between",
-    alignItems: "center",
   },
-  suggestTitleRow: {
-    flexDirection: "row",
+  suggestionTitle: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 13,
+  },
+  collapseBtn: {
+    width: 27,
+    height: 27,
+    borderRadius: 14,
+    borderWidth: 1,
     alignItems: "center",
+    justifyContent: "center",
+  },
+  suggestionList: {
+    marginTop: 10,
+    flexDirection: "row",
+    flexWrap: "wrap",
     gap: 8,
   },
-  sparkle: {
-    color: "#FACC15",
-    fontWeight: "900",
-  },
-  suggestTitle: {
-    fontWeight: "700",
-    fontSize: 12,
-    fontFamily: "Faustina_500Medium",
-  },
-  chevBtn: {
-    width: 26,
-    height: 26,
+  suggestionChip: {
+    maxWidth: "100%",
     borderRadius: 999,
     borderWidth: 1,
-    justifyContent: "center",
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    flexDirection: "row",
     alignItems: "center",
+    gap: 5,
   },
-  chevText: {
-    fontWeight: "900",
-    fontSize: 14,
+  suggestionText: {
+    fontFamily: "Faustina_600SemiBold",
+    fontSize: 12,
   },
-  suggestList: {
-    marginTop: 10,
-    gap: 8,
-  },
-  suggestPill: {
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  suggestPillText: {
-    color: "#F9FAFB",
-    fontWeight: "600",
-    fontSize: 13,
-    fontFamily: "Faustina_500Medium",
-  },
-
-  /** BODY */
   body: {
     flex: 1,
   },
   loadingWrap: {
     flex: 1,
-    justifyContent: "center",
     alignItems: "center",
+    justifyContent: "center",
     gap: 10,
   },
   loadingText: {
-    fontFamily: "Faustina_400Regular",
+    fontFamily: "Faustina_500Medium",
     fontSize: 13,
   },
   listContent: {
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingTop: 12,
+    paddingBottom: 14,
     gap: 10,
   },
-
-  row: {
+  messageRow: {
     flexDirection: "row",
     alignItems: "flex-end",
+    gap: 8,
   },
-  rowLeft: { justifyContent: "flex-start" },
-  rowRight: { justifyContent: "flex-end" },
-
-  /** Avatars */
-  avatarWrapBot: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    overflow: "hidden",
-    marginRight: 8,
+  leftRow: {
+    justifyContent: "flex-start",
+    paddingRight: 44,
   },
-  avatarWrapUser: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    overflow: "hidden",
-    marginLeft: 8,
+  rightRow: {
+    justifyContent: "flex-end",
+    paddingLeft: 44,
   },
-  avatarGradient: {
-    flex: 1,
+  botAvatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
   },
-  avatarBotText: {
-    color: "#ECFEFF",
-    fontWeight: "900",
-    fontSize: 13,
+  userAvatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    overflow: "hidden",
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   avatarImg: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: "100%",
+    height: "100%",
   },
-  avatarFallback: {
-    flex: 1,
-    backgroundColor: "#0F766E",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarFallbackText: {
-    color: "#E0F2FE",
-    fontWeight: "800",
+  userInitial: {
+    fontFamily: "Faustina_700Bold",
     fontSize: 13,
   },
-
-  bubble: {
-    maxWidth: "70%",
-    borderRadius: 18,
+  botBubble: {
+    maxWidth: "100%",
+    borderRadius: 20,
+    borderBottomLeftRadius: 7,
+    borderWidth: 1,
     paddingHorizontal: 13,
     paddingVertical: 10,
-    borderWidth: 1,
-    shadowColor: "#000",
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
   },
-  msgText: {
+  userBubble: {
+    maxWidth: "100%",
+    borderRadius: 20,
+    borderBottomRightRadius: 7,
+    backgroundColor: GREEN,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+  },
+  botName: {
+    fontFamily: "Faustina_700Bold",
+    fontSize: 11.5,
+    marginBottom: 3,
+  },
+  botMessage: {
+    fontFamily: "Faustina_400Regular",
     fontSize: 14,
     lineHeight: 20,
   },
-
-  /** INPUT */
-  inputRow: {
+  userMessage: {
+    fontFamily: "Faustina_500Medium",
+    fontSize: 14,
+    lineHeight: 20,
+    color: "#063B2B",
+  },
+  botTime: {
+    alignSelf: "flex-end",
+    marginTop: 5,
+    fontFamily: "Faustina_400Regular",
+    fontSize: 10.5,
+  },
+  userTime: {
+    alignSelf: "flex-end",
+    marginTop: 5,
+    fontFamily: "Faustina_400Regular",
+    fontSize: 10.5,
+    color: "rgba(6,59,43,0.7)",
+  },
+  inputBar: {
+    borderTopWidth: 1,
     paddingHorizontal: 12,
     paddingTop: 10,
-    borderTopWidth: 1,
+    paddingBottom: 8,
+  },
+  inputWrap: {
+    minHeight: 50,
+    borderRadius: 25,
+    borderWidth: 1,
+    paddingLeft: 14,
+    paddingRight: 6,
+    paddingVertical: 6,
     flexDirection: "row",
-    gap: 10,
     alignItems: "flex-end",
+    gap: 8,
   },
   input: {
     flex: 1,
-    minHeight: 44,
     maxHeight: 110,
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingVertical: 8,
+    fontFamily: "Faustina_500Medium",
     fontSize: 14,
-    fontFamily: "Faustina_400Regular",
-  },
-  sendBtnWrap: {
-    height: 44,
-    borderRadius: 999,
-    overflow: "hidden",
+    lineHeight: 19,
   },
   sendBtn: {
-    flex: 1,
-    paddingHorizontal: 18,
-    flexDirection: "row",
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
-  },
-  sendBtnText: {
-    color: "#F9FAFB",
-    fontWeight: "800",
-    fontSize: 13,
-    fontFamily: "Faustina_600SemiBold",
-  },
-  sendArrow: {
-    color: "#F9FAFB",
-    fontWeight: "900",
-    fontSize: 13,
   },
 });
